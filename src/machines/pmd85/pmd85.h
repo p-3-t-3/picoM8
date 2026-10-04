@@ -1,0 +1,87 @@
+// PMD 85 shared machine internals.
+#ifndef PICOM8_PMD85_H
+#define PICOM8_PMD85_H
+
+#include <stdint.h>
+#include "../../core/machine.h"
+#include "../../core/video.h"
+
+#define PMD85_CPU_HZ       2048000u
+#define PMD85_FPS          50
+#define PMD85_FRAME_TSTATES (PMD85_CPU_HZ / PMD85_FPS)
+
+#define PMD85_RAM_SIZE     0x10000u     // sdílená machine_ram
+#define PMD85_MONITOR_SIZE 0x1000u
+#define PMD85_VRAM_START   0xC000u
+#define PMD85_VRAM_SIZE    0x4000u
+#define PMD85_SCREEN_W     288
+#define PMD85_SCREEN_H     256
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    PMD85_VARIANT_1 = 0,
+    PMD85_VARIANT_COUNT
+} pmd85_variant_id_t;
+
+// Režim obrazovky: barevné atributy (RGB) nebo monofosfor s blikáním.
+typedef enum {
+    PMD85_VIDEO_COLOR = 0,          // RGB 85-1/2/2A, výchozí
+    PMD85_VIDEO_COLOR3,             // RGB 85-3
+    PMD85_VIDEO_MONO_GREEN,         // TV/CV, zelený monitor
+    PMD85_VIDEO_GREY,               // TV/CV, šedý monitor
+    PMD85_VIDEO_MODE_COUNT
+} pmd85_video_mode_t;
+
+typedef struct {
+    pmd85_variant_id_t id;
+    const char *name;
+    pmd85_video_mode_t video_mode;
+} pmd85_variant_t;
+
+// Z každého obrazového řádku VRAM (64 bajtů) je vidět jen 48 sloupců,
+// takže snapshot nese jen ty: 12 kB místo 16 kB, dvakrát.
+#define PMD85_VIDEO_COLS   48u
+#define PMD85_VRAM_ROW     64u
+
+typedef struct {
+    uint8_t vram[PMD85_VIDEO_COLS * PMD85_SCREEN_H];
+    uint8_t video_mode;
+    uint8_t blink_on;
+} pmd85_video_snapshot_t;
+
+extern const video_source_t pmd85_video_source;
+
+void pmd85_bus_init(const pmd85_variant_t *variant);
+void pmd85_bus_reset(int clear_ram);
+void pmd85_bus_advance(uint32_t tstates);
+uint8_t *pmd85_ram(void);
+// Režim obrazovky (pmd85_video.c). Přepíná se v menu jako barva monitoru
+// u Ondry; snapshot si ho nese, takže Core 1 kreslí vždy podle aktuálního.
+int         pmd85_video_mode_get(void);
+void        pmd85_video_mode_set(int mode);
+const char *pmd85_video_mode_name(int mode);
+uint8_t     pmd85_video_mode_swatch(int mode);
+
+void pmd85_load_builtin_monitor(void);
+void pmd85_load_monitor(const uint8_t *data, uint32_t len);
+void pmd85_monitor_clear(void);
+void pmd85_monitor_write(uint16_t offset, const uint8_t *data, uint32_t len);
+
+void pmd85_keyboard_update(void);
+void pmd85_keyboard_reset(void);
+uint8_t pmd85_keyboard_read_b(uint8_t port_a);
+
+const pmd85_variant_t *pmd85_default_variant(void);
+
+// --- start a menu (pmd85_menu.c, Core 1) ---
+extern const machine_menu_t pmd85_menu;
+int pmd85_menu_prepare(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

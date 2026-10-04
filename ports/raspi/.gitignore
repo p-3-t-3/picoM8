@@ -1,0 +1,5 @@
+/build/
+/firmware/
+/sdcard-out/
+kernel8-32.*
+.DS_Store

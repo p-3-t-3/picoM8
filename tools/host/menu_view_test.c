@@ -1,0 +1,187 @@
+#include "machine.h"
+#include "menu.h"
+#include "hid_keys.h"
+#include "vga.h"
+#include "fb_draw.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { ITEM_COUNT = 40, TOTAL_COUNT = ITEM_COUNT + 2, MAX_FRAMES = 2048 };
+static uint8_t fb[VGA_FB_H][VGA_FB_W];
+static uint8_t header[40][VGA_FB_W];
+static uint32_t frames, snapshots[MAX_FRAMES];
+static int compare_snapshots, snapshot_count, menu_active, selected_item;
+static int check_header, row_calls, largest_row;
+static uint8_t keys[128];
+static int key_count;
+static machine_menu_item_t items[ITEM_COUNT];
+static char labels[ITEM_COUNT][20];
+
+uint8_t (*vga_framebuffer(void))[VGA_FB_W] { return fb; }
+uint32_t picom8_perf_fps_x10(void) { return 500; }
+uint32_t picom8_perf_load_percent(void) { return 42; }
+void vga_menu_view(int active) { menu_active = active; }
+void usb_keyboard_host_task(void) {}
+
+uint32_t vga_frame_count(void) {
+    assert(frames < MAX_FRAMES);
+    // Every completed draw has exactly one compact selection, entirely
+    // inside the content area, and leaves the footer divider unobscured.
+    const uint8_t amber = VGA_RGB4(3, 2, 0);
+    int top = -1, pixels = 0;
+    for (int y = 47; y < 236; ++y) {
+        if (fb[y][8] == amber) {
+            if (top < 0) top = y;
+            ++pixels;
+        }
+    }
+    assert(pixels == 17 && top >= 49 && top <= 209);
+    assert((top - 49) % 20 == 0);
+    for (int y = 226; y < 236; ++y) assert(fb[y][8] == C_BG);
+    for (int x = 8; x < VGA_FB_W - 8; ++x) assert(fb[236][x] == C_ACCENT);
+    if (check_header) {
+        if (!frames) memcpy(header, fb, sizeof header);
+        else assert(memcmp(header, fb, sizeof header) == 0);
+    }
+
+    // Runtime rows and list rows must have identical geometry and dirty
+    // redraw behavior. Ignore the intentionally different header/footer
+    // and runtime detail column when comparing their framebuffer traces.
+    uint32_t hash = 2166136261u;
+    for (int y = 47; y < 236; ++y)
+        for (int x = 8; x < 100; ++x)
+            hash = (hash ^ fb[y][x]) * 16777619u;
+    if (compare_snapshots) {
+        assert(frames < (uint32_t)snapshot_count);
+        assert(snapshots[frames] == hash);
+    } else snapshots[frames] = hash;
+    return frames++;
+}
+
+int usb_keyboard_input_usage_held(uint8_t usage) {
+    if (frames < 5) return 0;
+    uint32_t elapsed = frames - 5;
+    unsigned index = elapsed / 12;
+    return index < (unsigned)key_count && elapsed % 12 < 4 && keys[index] == usage;
+}
+
+static machine_menu_result_t select_item(int index) {
+    selected_item = index;
+    return MACHINE_MENU_RESUME;
+}
+static const machine_menu_t test_menu = {
+    .items = items, .count = ITEM_COUNT, .select = select_item
+};
+static const machine_iface_t machine = { .name = "Menu test", .menu = &test_menu };
+const machine_iface_t *const machine_list[] = { &machine };
+const int machine_count = 1;
+
+static void list_row(int index, char *line, size_t size, void *ctx) {
+    (void)ctx;
+    ++row_calls;
+    if (index > largest_row) largest_row = index;
+    const char *label = index < ITEM_COUNT ? labels[index]
+        : index == ITEM_COUNT ? "Reset" : "Restart picoM8";
+    snprintf(line, size, "%s", label);
+}
+
+static void reset(void) {
+    frames = 0;
+    menu_active = 0;
+    selected_item = -1;
+    row_calls = 0;
+    largest_row = -1;
+    check_header = 1;
+    compare_snapshots = 0;
+    key_count = 0;
+    memset(fb, 0xFF, sizeof fb);
+}
+static void press(uint8_t usage) {
+    assert(key_count < (int)sizeof keys);
+    keys[key_count++] = usage;
+}
+static void scroll_to_late_item(void) {
+    // Up from the first row wraps to the last, then scrolls upward.
+    for (int i = 0; i < 7; ++i) press(HID_UP);
+    press(HID_ENTER);
+}
+
+int main(void) {
+    for (int i = 0; i < ITEM_COUNT; ++i) {
+        snprintf(labels[i], sizeof labels[i], "Item %02d", i);
+        items[i].label = labels[i];
+    }
+
+    // An Ondra-sized menu fits, including its final common action.
+    machine_menu_t small_menu = test_menu;
+    small_menu.count = 6;
+    machine_iface_t small_machine = machine;
+    small_machine.menu = &small_menu;
+    reset();
+    press(HID_UP);
+    press(HID_ESC);
+    assert(menu_run_machine(&small_machine) == MENU_EXIT_RESUME);
+    assert(!menu_active && selected_item == -1);
+    assert(fb[189][8] == VGA_RGB4(3, 2, 0)); // final row, not the footer
+
+    reset();
+    scroll_to_late_item();
+    assert(menu_run_machine(&machine) == MENU_EXIT_RESUME);
+    assert(selected_item == 35 && !menu_active); // items beyond the first viewport
+    snapshot_count = (int)frames;
+
+    reset();
+    compare_snapshots = 1;
+    scroll_to_late_item();
+    assert(menu_select_list("List test", "Item", TOTAL_COUNT, 0,
+                            list_row, NULL, MENU_FLAG_CANCEL) == 35);
+    assert(frames == (uint32_t)snapshot_count && largest_row == TOTAL_COUNT - 1);
+
+    // Moving within a fixed viewport redraws two rows, not the whole list.
+    reset();
+    press(HID_DOWN);
+    press(HID_ENTER);
+    assert(menu_select_list("List test", "Item", TOTAL_COUNT, 0,
+                            list_row, NULL, MENU_FLAG_CANCEL) == 1);
+    assert(row_calls == 11 && largest_row == 8);
+
+    // Reset/restart remain reachable after a long list and cancellation
+    // restores the runtime viewport even after a submenu overwrote it.
+    reset();
+    check_header = 0;
+    press(HID_UP); // restart (last)
+    press(HID_UP); // reset (penultimate)
+    press(HID_ENTER);
+    press(HID_ESC); // cancel reset confirmation
+    press(HID_DOWN); // restart
+    press(HID_ENTER);
+    press(HID_ESC); // cancel restart confirmation
+    press(HID_UP); // reset again
+    press(HID_ENTER);
+    press(HID_DOWN); // the single machine reset action
+    press(HID_ENTER);
+    assert(menu_run_machine(&machine) == MENU_EXIT_RESET);
+    assert(!menu_active && selected_item == -1);
+
+    // Reset confirmation has exactly No/Yes: Up from No wraps to Yes.
+    reset();
+    check_header = 0;
+    press(HID_UP);
+    press(HID_UP);
+    press(HID_ENTER);
+    press(HID_UP);
+    press(HID_ENTER);
+    assert(menu_run_machine(&machine) == MENU_EXIT_RESET);
+    assert(!menu_active && selected_item == -1);
+
+    reset();
+    assert(menu_select_list("Empty", "Item", 0, 0, list_row, NULL, 0) == MENU_NONE);
+    assert(!frames && !row_calls);
+    reset();
+    press(HID_ESC);
+    assert(menu_select_list("List test", "Item", TOTAL_COUNT, 999,
+                            list_row, NULL, MENU_FLAG_CANCEL) == MENU_NONE);
+    assert(row_calls == 9 && largest_row == 8);
+    puts("PASS: compact shared viewport, long-menu scrolling, wraparound, partial redraw and submenu restoration");
+}

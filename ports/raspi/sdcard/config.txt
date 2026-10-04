@@ -1,0 +1,22 @@
+# raspiM8 — Raspberry Pi 3B+, 32-bit Circle kernel.
+arm_64bit=0
+kernel=kernel8-32.img
+
+# picoM8 draws for SVGA 800x600 @ 60 Hz (320x256 scaled 2x, or a 256x192
+# VDP window scaled 3x), so the HDMI mode is pinned to exactly that.
+# DMT mode 9 = 800x600 @ 60 Hz; practically every monitor takes it.
+hdmi_group=2
+hdmi_mode=9
+hdmi_force_hotplug=1
+disable_overscan=1
+# Sharp pixels if the display scales the picture after all.
+scaling_kernel=8
+
+# Sound goes to the 3.5 mm jack (PWM), not HDMI.
+hdmi_drive=1
+
+# The emulator needs little GPU memory; the frame buffer is < 1 MiB.
+gpu_mem=64
+
+disable_splash=1
+boot_delay=0

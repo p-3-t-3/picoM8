@@ -1,0 +1,617 @@
+// SN76489 — tři tónové kanály + šum, PWM audio pro RP2040/RP2350.
+// Zápisy registrů provádí Core 0. Generátor vzorků běží přes timer IRQ
+// registrované na Core 1, takže nezpomaluje hlavní Z80 smyčku.
+#include "sn76489.h"
+
+#include "pico/stdlib.h"
+#include "pico/time.h"
+#include "pico/critical_section.h"
+#include "hardware/clocks.h"
+#include "hardware/gpio.h"
+#include "hardware/pwm.h"
+#include "ay8910.h"
+
+#include <stdbool.h>
+#include <string.h>
+
+#ifndef PICOM8_SOUND_ACTIVE_LOW
+#define PICOM8_SOUND_ACTIVE_LOW 0
+#endif
+
+#ifndef PICOM8_SOUND_SILENCE_RAMP_STEP
+#define PICOM8_SOUND_SILENCE_RAMP_STEP 2u
+#endif
+
+#define ONDRA_CASSETTE_CPU_HZ 2000000u
+#define ONDRA_CASSETTE_TSTATES_PER_SAMPLE \
+    (ONDRA_CASSETTE_CPU_HZ / SN76489_SAMPLE_HZ)
+#define ONDRA_CASSETTE_MIX_HIGH 384u
+#define ONDRA_TONE_MIX_HIGH 384
+
+#define SAMPLE_FIFO_SIZE 2048u
+#define SAMPLE_FIFO_MASK (SAMPLE_FIFO_SIZE - 1u)
+
+#define PMD85_BEEPER_CPU_HZ 2048000u
+#define PMD85_BEEPER_MIX_HIGH 512
+#define PMD85_BEEPER_1K_STEP \
+    ((uint32_t)(((uint64_t)1000u << 32) / PMD85_BEEPER_CPU_HZ))
+#define PMD85_BEEPER_4K_STEP \
+    ((uint32_t)(((uint64_t)4000u << 32) / PMD85_BEEPER_CPU_HZ))
+
+#if ONDRA_CASSETTE_TSTATES_PER_SAMPLE != 64u
+#error "Ondra cassette timing expects 64 T-states per audio sample"
+#endif
+
+typedef struct {
+    volatile uint16_t tone_period[3];   // 10 bitu, 0 se chova jako 0x400
+    volatile uint8_t volume[4];         // 0 = maximum, 15 = ticho
+    volatile uint8_t noise_ctrl;        // bit2 white, bity1..0 frekvence
+    volatile uint8_t latched_reg;
+
+    uint32_t tone_phase[3];
+    uint32_t tone_step[3];
+    uint16_t cached_period[3];
+
+    uint64_t noise_phase;
+    uint64_t noise_step;
+    uint8_t cached_noise_ctrl;
+    uint32_t lfsr;
+    uint8_t noise_out;
+
+    uint pwm_slice;
+    uint pwm_channel;
+    uint16_t pwm_level;
+    uint8_t master_volume;
+    volatile uint8_t ondra_tone;
+    volatile uint8_t ondra_cassette;
+    volatile uint8_t tape_monitor_active;
+    volatile uint8_t tape_monitor_level;
+    uint8_t cassette_phase_tstates;
+    int32_t ondra_mix_accum;
+    uint32_t ondra_phase;
+    volatile uint8_t pmd85_bits;
+    volatile uint8_t pmd85_pending_bits;
+    volatile uint8_t pmd85_bits_dirty;
+    uint32_t pmd85_sample_accum;
+    uint32_t pmd85_phase_1k;
+    uint32_t pmd85_phase_4k;
+    repeating_timer_t timer;
+    bool audio_started;
+    bool audio_suspended;
+    bool suspend_valid;
+} sn76489_state_t;
+
+// Vzorky vestavěného zvuku stroje: u Ondry tón a cassette OUT, u PMD 85
+// beeper. Běží vždy jen jeden stroj, takže FIFO je jedno pro všechny.
+// Leží mimo psg, aby ho suspend/resume zbytečně nekopíroval.
+typedef struct {
+    volatile uint16_t head;
+    volatile uint16_t tail;
+    volatile uint32_t overrun;
+    volatile uint32_t underrun;
+    int16_t last_sample;
+    int16_t data[SAMPLE_FIFO_SIZE];
+} sample_fifo_t;
+
+static sn76489_state_t psg;
+static sn76489_state_t psg_suspended;
+static sample_fifo_t fifo;
+static critical_section_t psg_lock;
+static bool psg_lock_ready;
+
+// Přibližná amplitudová tabulka po 2 dB. Poslední hodnota je ticho.
+static const uint16_t volume_table[16] = {
+    1024, 813, 646, 513, 407, 323, 257, 204,
+    162, 129, 102, 81, 64, 51, 40, 0
+};
+
+static const uint16_t ondra_freqs[8] =
+    { 0, 384, 606, 827, 1366, 1508, 1615, 1753 };
+
+static inline uint16_t pwm_drive_level(uint16_t sample) {
+    return PICOM8_SOUND_ACTIVE_LOW ? (uint16_t)(255u - sample) : sample;
+}
+
+static inline uint16_t pwm_silence_level(void) {
+    return pwm_drive_level(128u);
+}
+
+static inline void psg_lock_enter(void) {
+    if (psg_lock_ready) critical_section_enter_blocking(&psg_lock);
+}
+
+static inline void psg_lock_exit(void) {
+    if (psg_lock_ready) critical_section_exit(&psg_lock);
+}
+
+static inline void pwm_set_tracked_level(uint16_t level) {
+    psg.pwm_level = level;
+    pwm_set_chan_level(psg.pwm_slice, psg.pwm_channel, level);
+}
+
+static inline void pwm_ramp_toward_silence(void) {
+    uint16_t off = pwm_silence_level();
+    uint16_t level = psg.pwm_level;
+    if (level == off) return;
+
+    if (level < off) {
+        uint16_t delta = (uint16_t)(off - level);
+        level = (delta <= PICOM8_SOUND_SILENCE_RAMP_STEP)
+                    ? off
+                    : (uint16_t)(level + PICOM8_SOUND_SILENCE_RAMP_STEP);
+    } else {
+        uint16_t delta = (uint16_t)(level - off);
+        level = (delta <= PICOM8_SOUND_SILENCE_RAMP_STEP)
+                    ? off
+                    : (uint16_t)(level - PICOM8_SOUND_SILENCE_RAMP_STEP);
+    }
+
+    pwm_set_tracked_level(level);
+}
+
+static inline bool channel_audible(int ch) {
+    return psg.master_volume && ((psg.volume[ch] & 15u) != 15u);
+}
+
+static inline bool audio_audible(void) {
+    return (channel_audible(0) && psg.tone_step[0]) ||
+           (channel_audible(1) && psg.tone_step[1]) ||
+           (channel_audible(2) && psg.tone_step[2]) ||
+           channel_audible(3);
+}
+
+static inline int16_t ondra_mix_from_accum(int32_t accum) {
+    if (accum >= 0)
+        return (int16_t)((accum + (ONDRA_CASSETTE_TSTATES_PER_SAMPLE / 2u)) /
+                         ONDRA_CASSETTE_TSTATES_PER_SAMPLE);
+    return (int16_t)-(((-accum) + (ONDRA_CASSETTE_TSTATES_PER_SAMPLE / 2u)) /
+                      ONDRA_CASSETTE_TSTATES_PER_SAMPLE);
+}
+
+static inline uint32_t ondra_tone_step_per_tstate(uint8_t tone) {
+    return (uint32_t)(((uint64_t)ondra_freqs[tone & 7u] << 32) /
+                      ONDRA_CASSETTE_CPU_HZ);
+}
+
+static inline void sample_fifo_clear(void) {
+    fifo.head = 0;
+    fifo.tail = 0;
+    fifo.overrun = 0;
+    fifo.underrun = 0;
+    fifo.last_sample = 0;
+}
+
+static inline void sample_fifo_push(int16_t sample) {
+    uint16_t head = fifo.head;
+    uint16_t next = (uint16_t)((head + 1u) & SAMPLE_FIFO_MASK);
+    if (next == fifo.tail) {
+        ++fifo.overrun;
+        return;
+    }
+    fifo.data[head] = sample;
+    fifo.head = next;
+}
+
+static inline int16_t sample_fifo_pop(void) {
+    uint16_t tail = fifo.tail;
+    if (tail == fifo.head) {
+        ++fifo.underrun;
+        return fifo.last_sample;
+    }
+
+    int16_t sample = fifo.data[tail];
+    fifo.tail = (uint16_t)((tail + 1u) & SAMPLE_FIFO_MASK);
+    fifo.last_sample = sample;
+    return sample;
+}
+
+static inline int16_t pmd85_mix_sample(uint8_t bits) {
+    int32_t mix = 0;
+    if (bits & 1u)
+        mix += (psg.pmd85_phase_1k & 0x80000000u)
+             ? PMD85_BEEPER_MIX_HIGH
+             : -PMD85_BEEPER_MIX_HIGH;
+    if (bits & 2u)
+        mix += (psg.pmd85_phase_4k & 0x80000000u)
+             ? PMD85_BEEPER_MIX_HIGH
+             : -PMD85_BEEPER_MIX_HIGH;
+    return (int16_t)mix;
+}
+
+static inline void pmd85_apply_pending_bits(void) {
+    if (!psg.pmd85_bits_dirty) return;
+    psg.pmd85_bits = psg.pmd85_pending_bits & 3u;
+    psg.pmd85_bits_dirty = 0;
+}
+
+static inline uint64_t tone_step_q32_from_period(uint16_t period) {
+    if (!period) period = 0x0400u;
+    // Výstupní frekvence tónu je clock / (32 * period).
+    uint64_t numerator = ((uint64_t)SN76489_CLOCK_HZ << 32);
+    uint64_t denominator = (uint64_t)32u * period * SN76489_SAMPLE_HZ;
+    return numerator / denominator;
+}
+
+static inline uint32_t tone_step_from_period(uint16_t period) {
+    uint64_t step = tone_step_q32_from_period(period);
+    return (step >= 0x80000000ull) ? 0u : (uint32_t)step;
+}
+
+static inline uint64_t noise_step_from_ctrl(uint8_t ctrl) {
+    uint8_t rate = ctrl & 3u;
+    if (rate == 3u) {
+        uint16_t period = psg.tone_period[2];
+        return tone_step_q32_from_period(period);
+    }
+
+    // Pevné šumové frekvence: clock/512, /1024, /2048.
+    uint32_t divider = 512u << rate;
+    uint64_t numerator = ((uint64_t)SN76489_CLOCK_HZ << 32);
+    uint64_t denominator = (uint64_t)divider * SN76489_SAMPLE_HZ;
+    return numerator / denominator;
+}
+
+static inline void refresh_steps(void) {
+    for (int ch = 0; ch < 3; ++ch) {
+        uint16_t period = psg.tone_period[ch] & 0x03FFu;
+        if (period != psg.cached_period[ch]) {
+            psg.cached_period[ch] = period;
+            psg.tone_step[ch] = tone_step_from_period(period);
+            if (ch == 2 && ((psg.noise_ctrl & 3u) == 3u))
+                psg.noise_step = noise_step_from_ctrl(psg.noise_ctrl);
+        }
+    }
+
+    uint8_t noise = psg.noise_ctrl & 7u;
+    if (noise != psg.cached_noise_ctrl) {
+        psg.cached_noise_ctrl = noise;
+        psg.noise_step = noise_step_from_ctrl(noise);
+        psg.lfsr = 0x10000u;
+        psg.noise_out = 1;
+    }
+}
+
+static inline void clock_noise_lfsr(void) {
+    // TI SN76489A LFSR: feedback 0x10000, taps 0x04/0x08.
+    uint32_t tap1 = (psg.lfsr & 0x04u) != 0u;
+    uint32_t tap2 = ((psg.noise_ctrl & 0x04u) != 0u) &&
+                    ((psg.lfsr & 0x08u) != 0u);
+    uint32_t feedback = tap1 ^ tap2;
+    psg.lfsr >>= 1;
+    if (feedback) psg.lfsr |= 0x10000u;
+    psg.noise_out = (uint8_t)(psg.lfsr & 1u);
+}
+
+static bool audio_timer_cb(repeating_timer_t *rt) {
+    (void)rt;
+    psg_lock_enter();
+
+    if (psg.audio_suspended) {
+        pwm_set_tracked_level(pwm_silence_level());
+        psg_lock_exit();
+        return true;
+    }
+
+    refresh_steps();
+    int16_t machine_mix = sample_fifo_pop();
+
+    if (!audio_audible() && psg.ondra_tone == 0 && machine_mix == 0 &&
+        !psg.tape_monitor_active && !ay8910_audible()) {
+        pwm_ramp_toward_silence();
+        psg_lock_exit();
+        return true;
+    }
+
+    int32_t mix = 0;
+    for (int ch = 0; ch < 3; ++ch) {
+        if (!psg.tone_step[ch]) continue;
+        uint32_t old_phase = psg.tone_phase[ch];
+        psg.tone_phase[ch] += psg.tone_step[ch];
+        bool high = (psg.tone_phase[ch] & 0x80000000u) != 0;
+        (void)old_phase;
+        int32_t amp = volume_table[psg.volume[ch] & 15u];
+        mix += high ? amp : -amp;
+    }
+
+    int32_t noise_amp = volume_table[psg.volume[3] & 15u];
+    mix += psg.noise_out ? noise_amp : -noise_amp;
+
+    psg.noise_phase += psg.noise_step;
+    while (psg.noise_phase >= 0x100000000ull) {
+        psg.noise_phase -= 0x100000000ull;
+        clock_noise_lfsr();
+    }
+
+    if (psg.tape_monitor_active)
+        mix += psg.tape_monitor_level ? 192 : -192;
+    mix += machine_mix;
+    // AY-3-8910 (MSX1). Běží vždy jen jeden stroj, takže se s SN76489
+    // nikdy nesčítají a rozpočet ±4096 platí dál.
+    mix += ay8910_mix();
+
+    // Maximální teoretický mix je ±4096. Převedeme jej na 8bitové PWM
+    // kolem středu 128 a přidáme softwarovou master hlasitost.
+    mix = (mix * (int32_t)psg.master_volume) >> 8;
+    int32_t sample = 128 + (mix >> 5);
+    if (sample < 0) sample = 0;
+    if (sample > 255) sample = 255;
+    pwm_set_tracked_level(pwm_drive_level((uint16_t)sample));
+    psg_lock_exit();
+    return true;
+}
+
+void sn76489_reset(void) {
+    psg_lock_enter();
+    bool was_suspended = psg.audio_suspended;
+    uint32_t old_ondra_phase = psg.ondra_phase;
+
+    psg.tone_period[0] = 0;
+    psg.tone_period[1] = 0;
+    psg.tone_period[2] = 0;
+    psg.volume[0] = 15;
+    psg.volume[1] = 15;
+    psg.volume[2] = 15;
+    psg.volume[3] = 15;
+    psg.noise_ctrl = 0;
+    psg.latched_reg = 0;
+
+    memset(psg.tone_phase, 0, sizeof(psg.tone_phase));
+    memset(psg.tone_step, 0, sizeof(psg.tone_step));
+    for (int i = 0; i < 3; ++i) psg.cached_period[i] = 0xFFFFu;
+    psg.noise_phase = 0;
+    psg.noise_step = 0;
+    psg.cached_noise_ctrl = 0xFFu;
+    psg.lfsr = 0x10000u;
+    psg.noise_out = 1;
+    psg.ondra_tone = 0;
+    psg.ondra_cassette = 0;
+    psg.tape_monitor_active = 0;
+    psg.tape_monitor_level = 0;
+    psg.cassette_phase_tstates = 0;
+    psg.ondra_mix_accum = 0;
+    sample_fifo_clear();
+    psg.ondra_phase = psg.audio_started ? old_ondra_phase : 0;
+    if (!psg.master_volume) psg.master_volume = 160;
+    psg.audio_suspended = was_suspended;
+    if (was_suspended) psg.suspend_valid = false;
+    if (psg.audio_started)
+        pwm_set_tracked_level(pwm_silence_level());
+    psg_lock_exit();
+}
+
+void sn76489_write(uint8_t value) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+
+    if (value & 0x80u) {
+        uint8_t reg = (value >> 4) & 7u;
+        psg.latched_reg = reg;
+
+        if ((reg & 1u) == 0u) {
+            if (reg == 6u) {
+                psg.noise_ctrl = value & 7u;
+            } else {
+                int ch = reg >> 1;
+                uint16_t old = psg.tone_period[ch];
+                psg.tone_period[ch] = (uint16_t)((old & 0x03F0u) | (value & 0x0Fu));
+            }
+        } else {
+            psg.volume[reg >> 1] = value & 0x0Fu;
+        }
+        psg_lock_exit();
+        return;
+    }
+
+    uint8_t reg = psg.latched_reg & 7u;
+    if ((reg & 1u) == 0u && reg != 6u) {
+        int ch = reg >> 1;
+        uint16_t old = psg.tone_period[ch];
+        psg.tone_period[ch] = (uint16_t)((old & 0x000Fu) | ((uint16_t)(value & 0x3Fu) << 4));
+    } else if (reg & 1u) {
+        psg.volume[reg >> 1] = value & 0x0Fu;
+    }
+    psg_lock_exit();
+}
+
+void sn76489_set_master_volume(uint8_t volume) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+    psg.master_volume = volume;
+    psg_lock_exit();
+}
+
+void sn76489_set_ondra_sources(uint8_t tone, uint8_t cassette_level) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+    psg.ondra_tone = tone & 7u;
+    psg.ondra_cassette = cassette_level ? 1u : 0u;
+    psg_lock_exit();
+}
+
+void sn76489_tape_monitor_set(uint8_t active, uint8_t level) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+    psg.tape_monitor_active = active ? 1u : 0u;
+    psg.tape_monitor_level = level ? 1u : 0u;
+    psg_lock_exit();
+}
+
+void sn76489_cassette_reset(uint8_t cassette_level) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+    psg.ondra_cassette = cassette_level ? 1u : 0u;
+    psg.cassette_phase_tstates = 0;
+    psg.ondra_mix_accum = 0;
+    sample_fifo_clear();
+    psg_lock_exit();
+}
+
+void sn76489_cassette_advance(uint8_t cassette_level, uint32_t tstates) {
+    psg_lock_enter();
+    if (psg.audio_suspended) {
+        psg.suspend_valid = false;
+        psg_lock_exit();
+        return;
+    }
+
+    uint8_t level = cassette_level ? 1u : 0u;
+
+    // Z80 I/O callback zatim nerika presny T-state uvnitr instrukce.
+    // Vzorky vestaveneho zvuku se proto skladaji po instrukcnich usecich.
+    while (tstates) {
+        uint32_t room = ONDRA_CASSETTE_TSTATES_PER_SAMPLE -
+                        psg.cassette_phase_tstates;
+        uint32_t chunk = (tstates < room) ? tstates : room;
+        uint8_t tone = psg.ondra_tone & 7u;
+
+        if (level)
+            psg.ondra_mix_accum +=
+                (int32_t)ONDRA_CASSETTE_MIX_HIGH * (int32_t)chunk;
+        if (tone) {
+            uint32_t step = ondra_tone_step_per_tstate(tone);
+            psg.ondra_mix_accum +=
+                ((psg.ondra_phase & 0x80000000u) != 0u
+                    ? ONDRA_TONE_MIX_HIGH
+                    : -ONDRA_TONE_MIX_HIGH) * (int32_t)chunk;
+            psg.ondra_phase += (uint32_t)((uint64_t)step * chunk);
+        }
+        psg.cassette_phase_tstates =
+            (uint8_t)(psg.cassette_phase_tstates + chunk);
+        tstates -= chunk;
+
+        if (psg.cassette_phase_tstates ==
+            ONDRA_CASSETTE_TSTATES_PER_SAMPLE) {
+            sample_fifo_push(ondra_mix_from_accum(psg.ondra_mix_accum));
+            psg.cassette_phase_tstates = 0;
+            psg.ondra_mix_accum = 0;
+        }
+    }
+    psg.ondra_cassette = level;
+    psg_lock_exit();
+}
+
+void sn76489_pmd85_reset(void) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+    psg.pmd85_bits = 0;
+    psg.pmd85_pending_bits = 0;
+    psg.pmd85_bits_dirty = 0;
+    psg.pmd85_phase_1k = 0;
+    psg.pmd85_phase_4k = 0;
+    psg.pmd85_sample_accum = 0;
+    sample_fifo_clear();
+    if (!psg.master_volume) psg.master_volume = 160;
+    if (psg.audio_started)
+        pwm_set_tracked_level(pwm_silence_level());
+    psg_lock_exit();
+}
+
+void sn76489_pmd85_set_bits(uint8_t bits) {
+    psg_lock_enter();
+    if (psg.audio_suspended) psg.suspend_valid = false;
+    psg.pmd85_pending_bits = bits & 3u;
+    psg.pmd85_bits_dirty = psg.pmd85_pending_bits != psg.pmd85_bits;
+    psg_lock_exit();
+}
+
+void sn76489_pmd85_advance(uint32_t tstates) {
+    psg_lock_enter();
+    if (psg.audio_suspended) {
+        psg.suspend_valid = false;
+        psg_lock_exit();
+        return;
+    }
+
+    while (tstates) {
+        uint32_t room =
+            ((PMD85_BEEPER_CPU_HZ - 1u - psg.pmd85_sample_accum) /
+             SN76489_SAMPLE_HZ) + 1u;
+        uint32_t chunk = (tstates < room) ? tstates : room;
+        uint8_t bits = psg.pmd85_bits & 3u;
+
+        psg.pmd85_phase_1k +=
+            (uint32_t)((uint64_t)PMD85_BEEPER_1K_STEP * chunk);
+        psg.pmd85_phase_4k +=
+            (uint32_t)((uint64_t)PMD85_BEEPER_4K_STEP * chunk);
+        psg.pmd85_sample_accum += chunk * SN76489_SAMPLE_HZ;
+        tstates -= chunk;
+
+        if (psg.pmd85_sample_accum >= PMD85_BEEPER_CPU_HZ) {
+            psg.pmd85_sample_accum -= PMD85_BEEPER_CPU_HZ;
+            sample_fifo_push(pmd85_mix_sample(bits));
+        }
+    }
+
+    pmd85_apply_pending_bits();
+    psg_lock_exit();
+}
+
+void sn76489_audio_init(unsigned int gpio_pin) {
+    if (psg.audio_started) return;
+    if (!psg_lock_ready) {
+        critical_section_init(&psg_lock);
+        psg_lock_ready = true;
+    }
+
+    sn76489_reset();
+    ay8910_init(AY8910_MSX_CLOCK_HZ, SN76489_SAMPLE_HZ);
+    gpio_set_function(gpio_pin, GPIO_FUNC_PWM);
+    psg.pwm_slice = pwm_gpio_to_slice_num(gpio_pin);
+    psg.pwm_channel = pwm_gpio_to_channel(gpio_pin);
+
+    pwm_config cfg = pwm_get_default_config();
+    pwm_config_set_wrap(&cfg, 255);
+    pwm_config_set_clkdiv(&cfg, 1.0f); // carrier je sysclk / 256
+    pwm_init(psg.pwm_slice, &cfg, true);
+    pwm_set_tracked_level(pwm_silence_level());
+
+    // Záporná perioda omezuje drift: callback je plánovaný vůči
+    // předchozímu termínu, ne vůči okamžiku dokončení callbacku.
+    add_repeating_timer_us(-(1000000 / (int)SN76489_SAMPLE_HZ),
+                           audio_timer_cb, NULL, &psg.timer);
+    psg.audio_started = true;
+}
+
+void sn76489_audio_suspend(void) {
+    psg_lock_enter();
+    if (!psg.audio_started || psg.audio_suspended) {
+        psg_lock_exit();
+        return;
+    }
+
+    psg_suspended = psg;
+    psg.audio_suspended = true;
+    psg.suspend_valid = true;
+    sample_fifo_clear();
+    pwm_set_tracked_level(pwm_silence_level());
+    psg_lock_exit();
+}
+
+void sn76489_audio_resume(void) {
+    psg_lock_enter();
+    if (!psg.audio_suspended) {
+        psg_lock_exit();
+        return;
+    }
+
+    if (psg.suspend_valid) {
+        uint pwm_slice = psg.pwm_slice;
+        uint pwm_channel = psg.pwm_channel;
+        repeating_timer_t timer = psg.timer;
+        bool audio_started = psg.audio_started;
+
+        psg = psg_suspended;
+        psg.pwm_slice = pwm_slice;
+        psg.pwm_channel = pwm_channel;
+        psg.timer = timer;
+        psg.audio_started = audio_started;
+        psg.pwm_level = pwm_silence_level();
+    }
+
+    // Vzorky z doby před menu už nejsou aktuální; hraje se od čistého FIFO.
+    sample_fifo_clear();
+    psg.audio_suspended = false;
+    psg.suspend_valid = false;
+    pwm_set_tracked_level(pwm_silence_level());
+    psg_lock_exit();
+}
