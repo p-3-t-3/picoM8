@@ -2,6 +2,9 @@
 
     pio run -t raspi          -> ports/raspi/kernel8-32.img
     pio run -t raspi_sdcard   -> ports/raspi/sdcard-out/ (strom pro SD kartu)
+    pio run -t raspi_vga222  -> ports/raspi/kernel8-32-vga222.img
+    pio run -t raspi_vga222_sdcard -> ports/raspi/sdcard-vga222-out/
+    pio run -t raspi_vga222_test -> ports/raspi/sdcard-vga222-test-out/
     pio run -t raspi_clean
 
 V IDE jsou pod Project Tasks -> <env> -> Custom. Pi nema v PlatformIO
@@ -42,3 +45,12 @@ env.AddCustomTarget("raspi_sdcard", None, make("sdcard"),
 env.AddCustomTarget("raspi_clean", None, make("clean"),
                     title="Clean Raspberry Pi",
                     description="Smaze objekty portu (Circle zustava)")
+env.AddCustomTarget("raspi_vga222", None, make("vga222"),
+                    title="Build Raspberry Pi RGB222 VGA",
+                    description="Pi 3B+ GPIO VGA, separate H/V sync")
+env.AddCustomTarget("raspi_vga222_sdcard", None, make("sdcard-vga222"),
+                    title="Raspberry Pi RGB222 VGA SD card",
+                    description="ports/raspi/sdcard-vga222-out/")
+env.AddCustomTarget("raspi_vga222_test", None, make("sdcard-vga222-test"),
+                    title="Raspberry Pi RGB222 VGA test card",
+                    description="Colour bars, ramps and 64-colour test; Enter starts emulation")

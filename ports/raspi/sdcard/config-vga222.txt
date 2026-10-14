@@ -1,0 +1,21 @@
+# raspiM8 — Pi 3B+, RGB222 resistor DAC with separate H/V sync.
+arm_64bit=0
+kernel=kernel8-32-vga222.img
+
+# Firmware-driven DPI; no Linux device-tree overlay is required.
+enable_dpi_lcd=1
+display_default_lcd=1
+dpi_group=2
+dpi_mode=9
+# RGB888 transport, RGB order, standard DMT 800x600 positive H/V sync.
+# Only the top two bits of each colour are physically connected.
+dpi_output_format=0x17
+# BCM: V=2, H=3, B=10/11, G=18/19, R=26/27 (weaker/stronger).
+# GPIO14/15 remain available for the serial console.
+gpio=2-3,10-11,18-19,26-27=a2,pn
+hdmi_ignore_hotplug=1
+disable_overscan=1
+scaling_kernel=8
+gpu_mem=64
+disable_splash=1
+boot_delay=0

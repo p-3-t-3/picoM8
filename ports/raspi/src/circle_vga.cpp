@@ -1,13 +1,13 @@
-// vga.h on the Pi: picoM8's 320x256 framebuffer shown over HDMI.
+// vga.h on the Pi: picoM8's 320x256 framebuffer shown over HDMI or DPI VGA.
 //
 // picoM8 scans its framebuffer out with PIO+DMA at SVGA 800x600, scaled
 // 2x (or 3x for a 256x192 VDP window) and centred. The same geometry is
 // kept here so machines, menus and vga_set_window() behave identically:
 //
 //   - the machines and the menu draw into a plain 320x256 array in RAM,
-//     one byte per pixel in the RGB332 layout of vga_color.h;
+//     one byte per pixel in the profile's layout from vga_color.h;
 //   - the GPU framebuffer is 800x600, 8 bpp, with a palette that maps
-//     each RGB332 byte to its 24-bit colour, and is double buffered
+//     each index to its display RGB colour, and is double buffered
 //     (virtual height 1200);
 //   - a dedicated core (raspim8_vga_scanout_loop) scales the current
 //     window into the back buffer, flips on vertical sync and counts
@@ -75,19 +75,23 @@ static void put_line(uint8_t *dst, const uint8_t *line) {
 }
 
 bool raspim8_vga_attach(CBcmFrameBuffer *frame_buffer) {
-    // RGB332 palette: index bits [7:5]=R [4:2]=G [1:0]=B, each channel
-    // stretched to 0..255. With PICOM8_VGA_RGB_BITS=8 every VGA_RGB()
-    // colour used by picoM8 lands on its nearest entry here.
+    // Expand the configured framebuffer encoding into display RGB. The
+    // VGA profile uses Pico's RGB222 encoding, not an RGB332 approximation.
     for (unsigned i = 0; i < 256; ++i) {
-        unsigned r = ((i >> 5) & 7u) * 255u / 7u;
-        unsigned g = ((i >> 2) & 7u) * 255u / 7u;
-        unsigned b = (i & 3u) * 255u / 3u;
+        unsigned r = ((i >> VGA_R_SHIFT) & VGA_CHAN_MAX(VGA_R_BITS))
+                   * 255u / VGA_CHAN_MAX(VGA_R_BITS);
+        unsigned g = ((i >> VGA_G_SHIFT) & VGA_CHAN_MAX(VGA_G_BITS))
+                   * 255u / VGA_CHAN_MAX(VGA_G_BITS);
+        unsigned b = (i & VGA_CHAN_MAX(VGA_B_BITS))
+                   * 255u / VGA_CHAN_MAX(VGA_B_BITS);
         frame_buffer->SetPalette32((u8)i, r | g << 8 | b << 16 | 0xFFu << 24);
     }
+#if PICOM8_VGA_RGB_BITS >= 8
     // The renderer and HDMI backend share the same VDP-index mapping.
     for (unsigned color = 0; color < 16; ++color)
         frame_buffer->SetPalette32(TMS9918_HDMI_INDEX(color),
                                    tms9918_hdmi_rgba(color));
+#endif
     if (!frame_buffer->Initialize()) return false;
     if (frame_buffer->GetWidth() != OUT_W || frame_buffer->GetHeight() != OUT_H ||
         frame_buffer->GetVirtHeight() < 2 * OUT_H || frame_buffer->GetDepth() != 8)
@@ -95,6 +99,36 @@ bool raspim8_vga_attach(CBcmFrameBuffer *frame_buffer) {
     if (!frame_buffer->UpdatePalette()) return false;
     screen = frame_buffer;
     return true;
+}
+
+void raspim8_vga_test_pattern(void) {
+    static const uint8_t bars[] = {
+        VGA_RGB4(3,3,3), VGA_RGB4(3,3,0), VGA_RGB4(0,3,3), VGA_RGB4(0,3,0),
+        VGA_RGB4(3,0,3), VGA_RGB4(3,0,0), VGA_RGB4(0,0,3), VGA_RGB4(0,0,0)
+    };
+    vga_menu_view(1);
+    for (unsigned y = 0; y < VGA_FB_H; ++y) {
+        for (unsigned x = 0; x < VGA_FB_W; ++x) {
+            uint8_t color;
+            if (y < 96) {
+                color = bars[x / 40];
+            } else if (y < 160) {
+                unsigned code = ((y - 96) / 8) * 8 + x / 40;
+                color = VGA_RGB4((code >> 4) & 3, (code >> 2) & 3, code & 3);
+            } else if (y < 224) {
+                unsigned band = (y - 160) / 16;
+                unsigned level = x / 80;
+                color = VGA_RGB4(band <= 1 ? level : 0,
+                                 band == 0 || band == 2 ? level : 0,
+                                 band == 0 || band == 3 ? level : 0);
+            } else {
+                color = ((x / 4 + y / 4) & 1) ? bars[0] : bars[7];
+            }
+            if (!x || x == VGA_FB_W - 1 || !y || y == VGA_FB_H - 1)
+                color = bars[0];
+            fb[y][x] = color;
+        }
+    }
 }
 
 void raspim8_vga_scanout_loop(void) {

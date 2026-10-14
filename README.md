@@ -1,15 +1,18 @@
 # picoM8
 
-Jedna základna, víc emulovaných osmibitů: Ondra SPO 186, PMD 85.1,
-SORD M5 a MSX1. Procesory, periferie, obrazová pipeline a menu jsou
-sdílené součástky; každý stroj popisuje jejich propojení. Firmware běží
-na RP2040 s VGA nebo na Raspberry Pi s HDMI (viz [raspiM8](ports/raspi/README.md)).
+Jedna deska, mnoho emulovaných osmibitů:
+Ondra SPO 186, PMD 85, SORD M5, MSX1 a další budou přibývat.
+Procesory, paměti, cartridge, zvukové čipy, obrazové procesory, periferie,
+obrazová pipeline a menu jsou sdílené "součástky";
+každý stroj definuje jejich propojení. Firmware běží na RP2040 s VGA
+nebo na Raspberry Pi s HDMI či RGB222 VGA
+(viz [raspiM8](ports/raspi/README.md)).
 
-Všechny stroje jsou v jedné binárce. Po zapnutí se přehraje úvodní
+Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,
-PMD 85.1, SORD M5 a MSX1) a teprve vybraný stroj se spustí. Jiný stroj se vybere položkou
-„Restart picoM8“ v menu emulátoru; naposledy vybraný stroj zůstane
-předvolený.
+PMD 85.1, SORD M5 a MSX1) a teprve vybraný stroj se spustí.
+Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
+naposledy vybraný stroj zůstává předvolený.
 
 <p>
   <img src="docs/img/picom8_logo.png" width="320" alt="Úvodní animace picoM8">

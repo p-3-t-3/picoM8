@@ -13,6 +13,8 @@ tools/host/boot_media_test
 tools/host/keyboard_hotkey_test
 tools/host/menu_action_test
 tools/host/menu_view_test
+tools/host/rgb222_vga_test
+tools/host/rgb222_vdp_test.o
 tools/host/*.ppm
 tools/host/*.pgm
 tools/host/*.png

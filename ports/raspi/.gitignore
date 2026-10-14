@@ -1,5 +1,8 @@
 /build/
 /firmware/
 /sdcard-out/
+/sdcard-vga222-out/
+/sdcard-vga222-test-out/
 kernel8-32.*
+kernel8-32-vga222.*
 .DS_Store

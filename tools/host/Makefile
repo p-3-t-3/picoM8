@@ -42,6 +42,21 @@ hdmi_border_test: hdmi_border_test.cpp ../../ports/raspi/src/circle_vga.cpp \
 test-hdmi-border: hdmi_border_test
 	./hdmi_border_test
 
+rgb222_vdp_test.o: $(SRC)/devices/tms9918.c $(SRC)/devices/tms9918.h \
+                   $(SRC)/platform/vga_color.h
+	$(CC) $(CFLAGS) -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=6 -c -o $@ $(SRC)/devices/tms9918.c
+
+rgb222_vga_test: rgb222_vga_test.cpp rgb222_vdp_test.o \
+                 ../../ports/raspi/src/circle_vga.cpp ../../ports/raspi/src/circle_vga.h \
+                 raspi_stubs/circle/bcmframebuffer.h raspi_stubs/circle/util.h \
+                 $(SRC)/platform/vga.h $(SRC)/platform/vga_color.h
+	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=6 \
+		-Iraspi_stubs -I$(SRC) -o $@ rgb222_vga_test.cpp \
+		../../ports/raspi/src/circle_vga.cpp rgb222_vdp_test.o
+
+test-rgb222-vga: rgb222_vga_test
+	./rgb222_vga_test
+
 boot_media_test: boot_media_test.c $(SRC)/platform/boot_media.c \
                  $(SRC)/platform/boot_media.h $(SRC)/platform/menu.h $(SRC)/platform/sd_files.h
 	$(CC) $(CFLAGS) -o $@ boot_media_test.c $(SRC)/platform/boot_media.c
@@ -93,6 +108,6 @@ docs-img: menushot
 	mv machines.png ../../docs/img/picom8_vyber_pocitace.png
 
 clean:
-	rm -f picoM8host menushot vdp_palette_test hdmi_border_test boot_media_test keyboard_hotkey_test menu_action_test menu_view_test *.pgm *.ppm *.png
+	rm -f picoM8host menushot vdp_palette_test hdmi_border_test rgb222_vga_test rgb222_vdp_test.o boot_media_test keyboard_hotkey_test menu_action_test menu_view_test *.pgm *.ppm *.png
 
-.PHONY: all clean docs-img test-vdp-palette test-hdmi-border test-boot-media test-keyboard-hotkeys test-menu-actions test-menu-view
+.PHONY: all clean docs-img test-vdp-palette test-hdmi-border test-rgb222-vga test-boot-media test-keyboard-hotkeys test-menu-actions test-menu-view

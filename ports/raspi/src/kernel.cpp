@@ -21,12 +21,14 @@
 
 #include "circle_usb.h"
 #include "circle_vga.h"
+#include <circle/gpiopin.h>
 
 extern "C" {
 #include "core/machine.h"
 #include "core/video.h"
 #include "hid_keys.h"
 #include "menu.h"
+#include "fb_draw.h"
 #include "sd_files.h"
 #include "sn76489.h"
 #include "usb_keyboard_host.h"
@@ -231,9 +233,18 @@ boolean CKernel::Initialize(void) {
     if (ok) ok = m_Logger.Initialize(&m_Serial);
     if (ok) ok = m_Interrupt.Initialize();
     if (ok) ok = m_Timer.Initialize();
+#if defined(RASPIM8_VGA_RGB222) && RASPIM8_VGA_RGB222
+    if (ok) {
+        static const unsigned dpi_pins[] = { 2, 3, 10, 11, 18, 19, 26, 27 };
+        for (unsigned pin : dpi_pins) {
+            CGPIOPin dpi(pin, GPIOModeAlternateFunction2);
+            dpi.SetPullMode(GPIOPullModeOff);
+        }
+    }
+#endif
     if (ok) {
         ok = raspim8_vga_attach(&m_FrameBuffer);
-        if (!ok) m_Logger.Write(FromKernel, LogError, "HDMI frame buffer failed");
+        if (!ok) m_Logger.Write(FromKernel, LogError, "Display frame buffer failed");
     }
     if (ok) {
         ok = m_USBHCI.Initialize();
@@ -256,6 +267,14 @@ TShutdownMode CKernel::Run(void) {
     vga_init(VGA_SCALE_FULL);
     vga_clear(0x00);
 
+    bool video_test = m_Options.GetAppOptionDecimal("videotest", 0) != 0;
+    if (video_test) {
+        raspim8_vga_test_pattern();
+        fb_draw_begin();
+        fb_fill_rect(32, 233, 256, 14, C_BG);
+        fb_draw_text(40, 237, "Video test | Enter = start", C_TEXT, C_BG, 1, 1);
+    }
+
     // Generator first (it registers its sample callback), then the DMA.
     sn76489_audio_init(0);
     if (!m_Sound.Start())
@@ -265,6 +284,21 @@ TShutdownMode CKernel::Run(void) {
     if (!m_Cores.Initialize()) {
         m_Logger.Write(FromKernel, LogPanic, "Cannot start secondary cores");
         return ShutdownHalt;
+    }
+
+    if (video_test) {
+        m_Logger.Write(FromKernel, LogNotice, "Video test; Enter starts emulation");
+        while (!usb_keyboard_input_usage_held(HID_ENTER) &&
+               !usb_keyboard_input_usage_held(HID_KP_ENTER)) {
+            usb_keyboard_host_task();
+            sleep_ms(1);
+        }
+        while (usb_keyboard_input_usage_held(HID_ENTER) ||
+               usb_keyboard_input_usage_held(HID_KP_ENTER)) {
+            usb_keyboard_host_task();
+            sleep_ms(1);
+        }
+        vga_menu_view(0);
     }
 
     sd_card_init();

@@ -12,7 +12,23 @@
 
 PICOM8     ?= ../..
 CIRCLEHOME := circle
+VIDEO      ?= hdmi
+ifeq ($(VIDEO),hdmi)
 BUILD      := build
+TARGET     := kernel8-32
+VIDEO_DEFINE := -DPICOM8_VGA_RGB_BITS=8
+SD_CONFIG  := sdcard/config.txt
+SD_OUTPUT  ?= sdcard-out
+else ifeq ($(VIDEO),vga222)
+BUILD      := build/vga222
+TARGET     := kernel8-32-vga222
+VIDEO_DEFINE := -DPICOM8_VGA_RGB_BITS=6 -DRASPIM8_VGA_RGB222=1
+SD_CONFIG  := sdcard/config-vga222.txt
+SD_OUTPUT  ?= sdcard-vga222-out
+else
+$(error VIDEO must be hdmi or vga222)
+endif
+SD_CMDLINE ?= sdcard/cmdline.txt
 
 P := $(PICOM8)/src
 
@@ -81,7 +97,7 @@ EXTRAINCLUDE := -I src -I src/compat -I $(P) -I $(P)/core -I $(P)/cpu/z80 \
 #   filename/path buffers and directory lists sized for Pi memory.
 DEFINE += -DNDEBUG \
 	-DPICOM8_ENABLE_AUDIO=1 -DPICOM8_ENABLE_TAPE=1 \
-	-DPICOM8_VGA_RGB_BITS=8 \
+	$(VIDEO_DEFINE) \
 	-DSD_FILE_NAME_MAX=256 -DSD_FILE_PATH_MAX=320 \
 	-DSD_FILE_LIST_MAX=512 \
 	-DPICOM8_RUN_HOT_FROM_RAM=0 -DPICOM8_Z80_RUN_FROM_RAM=0 \
@@ -89,7 +105,17 @@ DEFINE += -DNDEBUG \
 
 OPTIMIZE := -O3
 
-all: kernel8-32.img
+all: $(TARGET).img
+
+vga222:
+	$(MAKE) VIDEO=vga222 all
+
+sdcard-vga222:
+	$(MAKE) VIDEO=vga222 sdcard
+
+sdcard-vga222-test:
+	$(MAKE) VIDEO=vga222 SD_OUTPUT=sdcard-vga222-test-out \
+		SD_CMDLINE=sdcard/cmdline-vga222-test.txt sdcard
 
 # Circle's Rules.mk (-)includes circle/Config.mk; keep it in sync with ours.
 $(CIRCLEHOME)/Config.mk: Config.mk
@@ -124,7 +150,7 @@ $(BUILD)/local/%.o: src/%.cpp
 
 # Circle libraries: built once with the same Config.mk, again only when
 # Config.mk changes (then run 'make distclean' first).
-CIRCLE_STAMP := $(BUILD)/circle-libs.stamp
+CIRCLE_STAMP := build/circle-libs.stamp
 
 $(LIBS): $(CIRCLE_STAMP)
 
@@ -151,12 +177,13 @@ firmware/%:
 	@echo "  GET   $*"
 	@curl -fsSL -o $@ $(FIRMWARE_URL)/$*
 
-sdcard: kernel8-32.img firmware
-	@rm -rf sdcard-out
-	@mkdir -p sdcard-out
-	@cp $(addprefix firmware/,$(FIRMWARE)) sdcard-out/
-	@cp sdcard/config.txt sdcard/cmdline.txt kernel8-32.img sdcard-out/
-	@echo "  SD    sdcard-out/ -> copy its contents to a FAT32 card"
+sdcard: $(TARGET).img firmware
+	@mkdir -p $(SD_OUTPUT)
+	@cp $(addprefix firmware/,$(FIRMWARE)) $(SD_OUTPUT)/
+	@cp $(SD_CONFIG) $(SD_OUTPUT)/config.txt
+	@cp $(SD_CMDLINE) $(SD_OUTPUT)/cmdline.txt
+	@cp $(TARGET).img $(SD_OUTPUT)/
+	@echo "  SD    $(SD_OUTPUT)/ -> copy its contents to a FAT32 card"
 
 # Circle's clean (Rules.mk) only knows files in this directory.
 EXTRACLEAN := $(OBJS) $(OBJS:.o=.d) $(CIRCLE_STAMP)
@@ -165,4 +192,4 @@ distclean: clean
 	@for d in $(CIRCLE_LIB_DIRS); do $(MAKE) -C $(CIRCLEHOME)/$$d clean; done
 	rm -rf $(BUILD) sdcard-out firmware $(CIRCLEHOME)/Config.mk
 
-.PHONY: all firmware sdcard distclean
+.PHONY: all firmware sdcard distclean vga222 sdcard-vga222 sdcard-vga222-test

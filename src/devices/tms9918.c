@@ -19,7 +19,7 @@
 // Na desce s 2 bity na kanál se několik referenčních barev kvantizuje na
 // stejný bod. Hodnoty níže proto používají nejbližší úrovně s drobným
 // odstupem, aby zůstaly rozlišitelné hlavně dvojice 2/3 a 10/11.
-#if defined(RASPIM8) && RASPIM8
+#if defined(RASPIM8) && RASPIM8 && PICOM8_VGA_RGB_BITS >= 8
 // HDMI uses dedicated framebuffer indices so the TMS9918 reference colours
 // are not quantized through RGB222 or RGB332.
 const uint8_t vdp_palette_rgb222[16] = {
