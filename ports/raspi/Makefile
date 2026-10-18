@@ -2,6 +2,7 @@
 #
 #   make            build kernel8-32.img (Circle libraries on first run)
 #   make sdcard     collect a bootable SD card image tree in sdcard-out/
+#   make sdcard-selector  collect both kernels for the GPIO24 video switch
 #   make firmware   download the Raspberry Pi boot firmware (once)
 #   make clean      remove raspiM8 objects (Circle libraries stay)
 #   make distclean  also clean the Circle libraries and downloads
@@ -29,6 +30,7 @@ else
 $(error VIDEO must be hdmi or vga222)
 endif
 SD_CMDLINE ?= sdcard/cmdline.txt
+SELECTOR_OUTPUT ?= sdcard-selector-out
 
 P := $(PICOM8)/src
 
@@ -117,6 +119,16 @@ sdcard-vga222-test:
 	$(MAKE) VIDEO=vga222 SD_OUTPUT=sdcard-vga222-test-out \
 		SD_CMDLINE=sdcard/cmdline-vga222-test.txt sdcard
 
+# Build sequentially: the two profiles share Circle libraries and firmware.
+# Reuse the standalone display profiles so their tested settings stay in sync.
+sdcard-selector:
+	$(MAKE) VIDEO=hdmi SD_OUTPUT="$(SELECTOR_OUTPUT)" sdcard
+	$(MAKE) VIDEO=vga222 SD_OUTPUT="$(SELECTOR_OUTPUT)" sdcard
+	@cp sdcard/config.txt "$(SELECTOR_OUTPUT)/config-hdmi.txt"
+	@cp sdcard/config-vga222.txt "$(SELECTOR_OUTPUT)/config-vga222.txt"
+	@cp sdcard/config-selector.txt "$(SELECTOR_OUTPUT)/config.txt"
+	@echo "  SD    $(SELECTOR_OUTPUT)/ -> GPIO24 low: HDMI, high: RGB222 VGA"
+
 # Circle's Rules.mk (-)includes circle/Config.mk; keep it in sync with ours.
 $(CIRCLEHOME)/Config.mk: Config.mk
 	cp $< $@
@@ -192,4 +204,4 @@ distclean: clean
 	@for d in $(CIRCLE_LIB_DIRS); do $(MAKE) -C $(CIRCLEHOME)/$$d clean; done
 	rm -rf $(BUILD) sdcard-out firmware $(CIRCLEHOME)/Config.mk
 
-.PHONY: all firmware sdcard distclean vga222 sdcard-vga222 sdcard-vga222-test
+.PHONY: all firmware sdcard distclean vga222 sdcard-vga222 sdcard-vga222-test sdcard-selector

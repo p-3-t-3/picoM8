@@ -1,0 +1,18 @@
+# raspiM8 — Pi 3B+, boot-time HDMI / RGB222 VGA selector.
+# BCM GPIO24 (header pin 18): low = HDMI, high = VGA.
+# Fit an external 10 kOhm pull-down to GND and a switch to 3.3 V.
+# The level must be stable before boot; this is not a live selector.
+
+# Keep bootloader settings here: bootcode.bin does not process includes.
+arm_64bit=0
+gpu_mem=64
+# Keep the selector an input; the external resistor defines its boot level.
+gpio=24=ip,pd
+
+[gpio24=0]
+include config-hdmi.txt
+
+[gpio24=1]
+include config-vga222.txt
+
+[all]

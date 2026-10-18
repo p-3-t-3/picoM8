@@ -11,7 +11,9 @@ pin 32; header pin 12 is GPIO18.
 
 - **Tested:** RGB222 VGA with separate H/V sync; confirmed on Pi 3B+ with
   the diagnostic pattern and all four emulators.
-- **Planned:** proposed HAT assignments for joystick, speaker, selector and
+- **Tested:** GPIO24 boot-time HDMI/VGA selection with both kernels on one
+  SD card; GND selects HDMI and 3.3 V selects RGB222 VGA on Pi 3B+.
+- **Planned:** proposed HAT assignments for joystick, speaker and
   software I2C. These are not yet implemented or confirmed on a HAT PCB.
 - **Optional:** an expansion interrupt input, not required for the first board.
 - **Reserved:** serial debugging and HAT identification; do not allocate
@@ -38,7 +40,7 @@ connector or PCB pinout.
 | Joystick fire 1 | GPIO16 | 36 | Planned input |
 | Joystick fire 2 | GPIO20 | 38 | Planned input |
 | Mono speaker audio | GPIO12 | 32 | Planned PWM output to filter/amplifier |
-| HDMI/VGA selector | GPIO24 | 18 | Planned boot-time input |
+| HDMI/VGA selector | GPIO24 | 18 | Tested boot-time input; low = HDMI, high = VGA |
 | Expansion I2C SDA | GPIO4 | 7 | Planned software I2C |
 | Expansion I2C SCL | GPIO5 | 29 | Planned software I2C |
 | Expansion interrupt | GPIO17 | 11 | Optional input |
@@ -74,7 +76,7 @@ of the HAT PCB. Check pin 1 and connector orientation before routing.
 | 15 | GPIO22 | Unassigned | Spare |
 | 16 | GPIO23 | Unassigned | Spare |
 | 17 | 3.3 V | Same 3.3 V supply rail as pin 1 | Power |
-| 18 | GPIO24 | HDMI/VGA selector | Planned |
+| 18 | GPIO24 | HDMI/VGA selector | Tested |
 | 19 | GPIO10 | VGA blue, weaker bit | Tested |
 | 20 | GND | Common ground | Ground |
 | 21 | GPIO9 | Joystick right | Planned |
@@ -139,13 +141,19 @@ still needs software integration; it is not enabled merely by adding the HAT.
 
 ### Video selector
 
-Proposed policy: GPIO24 low selects HDMI, high selects RGB222 VGA. Use an
+GPIO24 low selects HDMI, high selects RGB222 VGA. Use an
 external 10 kOhm pull-down to ground and a switch/jumper to 3.3 V for VGA.
 Keep this pin an input and ensure its level is stable before boot.
 
-Selection is intended for startup/reboot, not live switching. Firmware GPIO
-conditions would select the display configuration and matching kernel from
-one SD card. That combined selector-based boot configuration is still planned.
+Selection happens at startup/reboot, not live switching. Firmware GPIO
+conditions select the display configuration and matching kernel from one SD
+card. Build it with `pio run -t raspi_selector_sdcard` or
+`make -C ports/raspi -j8 sdcard-selector`, then copy all files from
+`ports/raspi/sdcard-selector-out/` to the boot partition. Both modes are
+hardware verified on Pi 3B+: GPIO24 connected to GND selects HDMI, and
+connected to 3.3 V selects RGB222 VGA.
+See the [selector instructions](../ports/raspi/README.md#boot-time-hdmivga-selector)
+for installation and the two-position boot test.
 
 ### I2C expansion
 

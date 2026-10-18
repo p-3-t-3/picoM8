@@ -5,6 +5,7 @@
     pio run -t raspi_vga222  -> ports/raspi/kernel8-32-vga222.img
     pio run -t raspi_vga222_sdcard -> ports/raspi/sdcard-vga222-out/
     pio run -t raspi_vga222_test -> ports/raspi/sdcard-vga222-test-out/
+    pio run -t raspi_selector_sdcard -> ports/raspi/sdcard-selector-out/
     pio run -t raspi_clean
 
 V IDE jsou pod Project Tasks -> <env> -> Custom. Pi nema v PlatformIO
@@ -54,3 +55,6 @@ env.AddCustomTarget("raspi_vga222_sdcard", None, make("sdcard-vga222"),
 env.AddCustomTarget("raspi_vga222_test", None, make("sdcard-vga222-test"),
                     title="Raspberry Pi RGB222 VGA test card",
                     description="Colour bars, ramps and 64-colour test; Enter starts emulation")
+env.AddCustomTarget("raspi_selector_sdcard", None, make("sdcard-selector"),
+                    title="Raspberry Pi HDMI/VGA selector SD card",
+                    description="Both kernels; GPIO24 low selects HDMI, high selects RGB222 VGA")

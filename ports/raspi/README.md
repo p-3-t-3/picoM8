@@ -45,6 +45,7 @@ the picoM8 root:
 ```sh
 pio run -t raspi              # -> ports/raspi/kernel8-32.img
 pio run -t raspi_sdcard       # -> ports/raspi/sdcard-out/ (also downloads Pi firmware)
+pio run -t raspi_selector_sdcard # -> ports/raspi/sdcard-selector-out/ (HDMI + VGA)
 pio run -t raspi_clean
 ```
 
@@ -81,8 +82,8 @@ keeps that value in a watchdog register instead.
 ## Hardware
 
 The [HAT pin-assignment document](../../docs/raspi-hat-pins.md) lists all
-40 header pins, the tested VGA wiring and proposed joystick/audio/selector/
-I2C assignments, including reserved and spare GPIOs.
+40 header pins, the tested VGA wiring, boot-time video selector and proposed
+joystick/audio/I2C assignments, including reserved and spare GPIOs.
 
 - Raspberry Pi 3B+
 - HDMI monitor. `config.txt` pins the output to 800×600 @ 60 Hz, which is
@@ -153,6 +154,46 @@ option to boot directly into picoM8. The normal VGA card target is
 which writes `ports/raspi/sdcard-vga222-out/`. `pio run -t raspi_vga222`
 builds only the VGA kernel. VGA and HDMI use separate kernels and app object
 directories; `pio run -t raspi` still builds the HDMI kernel.
+
+### Boot-time HDMI/VGA selector
+
+Run `pio run -t raspi_selector_sdcard`, or
+`make -C ports/raspi -j8 sdcard-selector`. This builds both display profiles
+and collects them in `ports/raspi/sdcard-selector-out/`. Copy **all** contents
+to the FAT32 boot partition after backing up the existing boot files. Keep
+`config.txt`, `config-hdmi.txt`, `config-vga222.txt`, `kernel8-32.img` and
+`kernel8-32-vga222.img` together; the selector configuration includes the
+matching standalone profile and selects its kernel. Machine media and
+`raspim8.cfg` use the same locations for both outputs.
+
+| GPIO24 level at boot | Output | Kernel |
+| --- | --- | --- |
+| Low (switch open) | HDMI, 800×600 @ 60 Hz | `kernel8-32.img` |
+| High (switch closed) | RGB222 VGA, 800×600 @ 60 Hz | `kernel8-32-vga222.img` |
+
+Use **BCM GPIO24, physical header pin 18** as an input. Connect an external
+10 kOhm resistor from pin 18 to GND (for example pin 20), and a switch or
+jumper from pin 18 to 3.3 V (for example pin 17). The external pull-down
+provides the HDMI default before the firmware runs; fit it even though the
+configuration also requests an internal pull-down. No connection goes to 5 V.
+
+Select the switch position with power off, then boot. Selection happens in
+the Raspberry Pi firmware before Circle starts; changing the switch while
+running does not change the output. Audio continues through the onboard
+3.5 mm jack in either profile. The existing HDMI-only and VGA-only targets
+remain available and do not consult the switch.
+
+Both selector modes are hardware verified on Pi 3B+: GPIO24 connected to
+GND selects HDMI, and connected to 3.3 V selects RGB222 VGA.
+
+For validation on another board, boot once with the switch open and an HDMI monitor,
+then power off, close the switch and boot with the VGA monitor. Check the
+machine menu, all four emulators, USB keyboard and audio in both positions.
+Add `videotest=1` to `cmdline.txt` for the diagnostic pattern (Enter continues)
+and repeat each position.
+
+The conditional configuration uses the firmware's
+[GPIO filters](https://www.raspberrypi.com/documentation/computers/config_txt.html#the-gpio-filter).
 
 The firmware settings and GPIO mapping follow the Raspberry Pi documentation
 for [DPI](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#display-parallel-interface-dpi),
