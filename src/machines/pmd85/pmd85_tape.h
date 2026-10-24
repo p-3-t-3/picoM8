@@ -11,6 +11,9 @@
 // Soubor se čte přímo z SD na Core 0, když si monitor o bajt řekne, stejně
 // jako kazeta Ondry. Core 1 kazetu vkládá a vysouvá jen z menu, kdy Core 0
 // stojí. Zápis na pásku (MGSV) zatím není.
+// The unmodelled transmitter stays idle: status bits TxRDY and TxEMPTY
+// remain set, while RxRDY indicates whether another tape byte is available.
+// Hardware verified: asserting TxEMPTY lets the monitor finish tape loading.
 // =====================================================================
 #ifndef PICOM8_PMD85_TAPE_H
 #define PICOM8_PMD85_TAPE_H

@@ -5,6 +5,7 @@
 
 #define STATUS_TXRDY 0x01u
 #define STATUS_RXRDY 0x02u
+#define STATUS_TXEMPTY 0x04u
 
 static File tape_file;
 static volatile int tape_open;
@@ -53,8 +54,11 @@ static int tape_ready(void) {
 }
 
 uint8_t pmd85_tape_io_read(uint8_t port) {
+    // Tape output is not modelled: the transmitter is always idle, including
+    // after a load when the monitor polls TxEMPTY before returning.
     if (port & 1u)
-        return (uint8_t)(STATUS_TXRDY | (tape_ready() ? STATUS_RXRDY : 0u));
+        return (uint8_t)(STATUS_TXRDY | STATUS_TXEMPTY |
+                         (tape_ready() ? STATUS_RXRDY : 0u));
 
     if (!tape_ready()) return 0xff;
     uint8_t value;
