@@ -20,6 +20,7 @@
 #include "kernel.h"
 
 #include "circle_usb.h"
+#include "circle_joystick.h"
 #include "circle_vga.h"
 #include <circle/gpiopin.h>
 
@@ -33,6 +34,7 @@ extern "C" {
 #include "sn76489.h"
 #include "usb_keyboard_host.h"
 #include "usb_keyboard_input.h"
+#include "joystick.h"
 #include "vga.h"
 #include "compat/pico/critical_section.h"
 #include "compat/pico/stdlib.h"
@@ -188,6 +190,26 @@ static void emulation_loop(void) {
     }
 }
 
+static void draw_joystick_test(uint8_t state) {
+    static const char *labels[] = {
+        "UP     DE9 1   GPIO6", "DOWN   DE9 2   GPIO7",
+        "LEFT   DE9 3   GPIO8", "RIGHT  DE9 4   GPIO9",
+        "FIRE   DE9 6   GPIO16"
+    };
+    fb_draw_begin();
+    vga_clear(C_BG);
+    fb_draw_text(24, 24, "JOYSTICK TEST", C_TEXT, C_BG, 2, 0);
+    fb_draw_text(24, 52, "Atari/C64 | one fire button", C_DIM, C_BG, 1, 0);
+    for (unsigned i = 0; i < 5; ++i) {
+        const bool pressed = (state & (1u << i)) != 0;
+        const int y = 88 + (int)i * 24;
+        fb_draw_text(24, y, labels[i], C_TEXT, C_BG, 1, 0);
+        fb_draw_text(240, y, pressed ? "PRESS" : "---",
+                     pressed ? C_ACCENT : C_DIM, C_BG, 1, 0);
+    }
+    fb_draw_text(24, 224, "Enter = start emulation", C_TEXT, C_BG, 1, 0);
+}
+
 void CRaspiM8Cores::Run(unsigned core) {
     switch (core) {
     case 1:
@@ -246,6 +268,8 @@ boolean CKernel::Initialize(void) {
         ok = raspim8_vga_attach(&m_FrameBuffer);
         if (!ok) m_Logger.Write(FromKernel, LogError, "Display frame buffer failed");
     }
+    // Apply joystick inputs after firmware display setup, including DPI.
+    if (ok) raspim8_joystick_init();
     if (ok) {
         ok = m_USBHCI.Initialize();
         if (!ok) m_Logger.Write(FromKernel, LogError, "USB host failed");
@@ -299,6 +323,26 @@ TShutdownMode CKernel::Run(void) {
             sleep_ms(1);
         }
         vga_menu_view(0);
+    }
+
+    if (m_Options.GetAppOptionDecimal("joysticktest", 0) != 0) {
+        m_Logger.Write(FromKernel, LogNotice, "Joystick test; Enter starts emulation");
+        uint8_t previous = 0xffu;
+        while (!usb_keyboard_input_usage_held(HID_ENTER) &&
+               !usb_keyboard_input_usage_held(HID_KP_ENTER)) {
+            const uint8_t state = joystick_read();
+            if (state != previous) {
+                draw_joystick_test(state);
+                previous = state;
+            }
+            usb_keyboard_host_task();
+            sleep_ms(10);
+        }
+        while (usb_keyboard_input_usage_held(HID_ENTER) ||
+               usb_keyboard_input_usage_held(HID_KP_ENTER)) {
+            usb_keyboard_host_task();
+            sleep_ms(1);
+        }
     }
 
     sd_card_init();

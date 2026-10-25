@@ -42,6 +42,9 @@ static void reset(machine_menu_result_t action) {
 }
 
 int main(void) {
+    reset(MACHINE_MENU_RESET);
+    assert(menu_run_machine(&machine) == MENU_EXIT_RESET);
+    assert(selected == 1 && !menu_active && !nmi_requests);
     reset(MACHINE_MENU_NMI);
     assert(menu_run_machine(&machine) == MENU_EXIT_NMI);
     assert(selected == 1 && !menu_active && !nmi_requests);

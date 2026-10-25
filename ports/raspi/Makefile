@@ -67,7 +67,7 @@ PICOM8_CPP := \
 
 # --- raspiM8's own platform layer ---------------------------------------
 LOCAL_C   := libc_extra.c
-LOCAL_CPP := main.cpp kernel.cpp compat_pico.cpp circle_audio.cpp \
+LOCAL_CPP := main.cpp kernel.cpp compat_pico.cpp circle_audio.cpp circle_joystick.cpp \
 	circle_flash.cpp circle_sd.cpp circle_usb.cpp circle_vga.cpp
 
 OBJS := $(addprefix $(BUILD)/picom8/,$(PICOM8_C:.c=.o) $(PICOM8_CPP:.cpp=.o)) \

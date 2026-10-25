@@ -10,7 +10,7 @@ nebo na Raspberry Pi s HDMI či RGB222 VGA
 
 Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,
-PMD 85.1, SORD M5 a MSX1) a teprve vybraný stroj se spustí.
+PMD 85 (85-1/2/2A/3), SORD M5 a MSX1) a teprve vybraný stroj se spustí.
 Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
 naposledy vybraný stroj zůstává předvolený.
 
@@ -25,7 +25,8 @@ naposledy vybraný stroj zůstává předvolený.
 - obrazová pipeline snapshot → Core 1 (`src/core/video.*`);
 - rozhraní stroje `src/core/machine.h` a seznam strojů `src/core/machines.c`;
 - Ondra SPO 186: sběrnice, porty, klávesnicová matice, obraz;
-- PMD 85.1: sběrnice, klávesnice, obraz, monitor a BASIC modul ze SD;
+- PMD 85-1/2/2A/3: shared i8080, model-specific memory mapping, keyboard,
+  video, monitor and BASIC module from SD; AllRAM on 85-2A/3;
 - SORD M5: sběrnice, klávesnice, joystick, Z80 CTC, vestavěný BASIC-F,
   cartridge ze SD a přepínač PAL 50 Hz / NTSC 60 Hz;
 - MSX1 (PAL): sloty přes 8255, klávesnice, zvuk AY-3-8910, vestavěný
@@ -136,15 +137,55 @@ SD karta používá SPI1: SCK GP10, MOSI GP11, MISO GP12, CS GP13. ROM profily
 Ondry patří do `/ondra/roms` jako dvojice `jmeno_a.rom`/`jmeno_b.rom`; BIN
 soubory patří do `/ondra/bins`; TAP kazety patří do `/ondra/tapes`. Po výběru
 Ondry firmware ukáže výběr EPROM a po deseti sekundách bez klávesy pokračuje
-s výchozí volbou. PMD 85 si při startu vezme `/pmd85/roms/monit1.rom` a
-`/pmd85/modules/basic1.rmm`, pokud na kartě jsou; jinak jede s vestavěným
-monitorem. Jiný monitor (`*.rom`, přesně 4 kB, např. `monit2.rom` pro
-PMD 85-2) nebo ROM modul (`*.rmm`, MEGAmodul `*.mrm`) se vybere v menu
-emulátoru a platí po „Uložit změny“; výměna monitoru obnoví stav po
-zapnutí, modul se vymění bez resetu. Modul se do RAM nenačítá, čte se ze
-SD po 4 kB oknech, až si o něj monitor řekne. Kazeta (`/pmd85/tapes`,
-surová `.pmd` nebo kontejner `.ptp`) se vloží hned; nahrává se v monitoru
-příkazem `MGLD XX` a spouští `JUMP ADDR`. Reset pásku převine na začátek.
+s výchozí volbou.
+
+PMD 85 opens a model selector at startup. All four models share
+`/pmd85/roms`, `/pmd85/modules` and `/pmd85/tapes` on Pico and Raspberry Pi:
+
+| Model | Monitor in `roms/` | Size | BASIC in `modules/` |
+| --- | --- | --- | --- |
+| 85-1 | `monit1.rom` | 4 KB | `basic1.rmm` |
+| 85-2 | `monit2.rom` | 4 KB | `basic2.rmm` |
+| 85-2A | `monit2A.rom` | 4 KB | `basic2A.rmm` |
+| 85-3 | `monit3.rom` | 8 KB | `basic3.rmm` |
+
+Only 85-1 has a built-in monitor fallback; the other models require their
+correct-sized monitor on SD. BASIC is optional. On 85-1, type `BASIC G` to
+start it; 85-2/2A/3 start the matching module automatically. Runtime **Model**,
+**Monitor** and **ROM modul** selections apply through **Uložit změny**.
+Changing model or monitor cold-resets on the emulation core; changing only
+the module resumes without a reset. Failed monitor reads preserve the
+previous model/image. SD monitors occupy only their own 4/8 KB heap image;
+the built-in monitor stays in flash, and modules still stream through a
+4 KB SD window.
+
+85-2A uses PC4 to switch the ROM at `8000–8FFF`/`A000–AFFF` to RAM. 85-3
+uses PC5 for its 8 KB AllROM reset mirror and PC4 for the monitor overlay at
+`E000–FFFF`. Both write RAM beneath ROM, including video RAM on 85-3.
+Input-configured PC4/PC5 have pull-ups. 85-3 defaults to its existing colour
+video mode; the other models retain the 85-1/2 colours.
+
+Insert raw `.pmd` or block-based `.ptp` tapes from `/pmd85/tapes`, then use
+`MGLD XX` and `JUMP ADDR`. Reset rewinds the tape. 85-1 retains byte USART
+loading; 85-2/2A/3 use a CPU-timed 1200-baud DSR signal with automatic start
+when the monitor enters its tape-read loop. UART receiver-enable handling
+prevents the idle monitor's serial keyboard polling from consuming tapes.
+Tape saving (`MGSV`) remains unimplemented.
+
+PMD regression checks: `make -C tools/host test-pmd85`. They use the existing
+sibling web emulator folder (`../pmd85`) as the ROM/module/tape fixture root;
+override `PMD85_REFERENCE` with an absolute path if needed. Checks cover all
+four real monitor/BASIC boots, HID-entered `POKE`, raw/PTP `MGLD`, EOF/rewind,
+48 full-memory reference snapshots, paging, failed loads and menu reset
+handoff. User hardware testing confirms working tape loading on 85-2/2A/3,
+including VLAK loaded on 85-3 in compatibility mode for older hardware.
+The later models play tapes at real cassette speed; 85-1 retains its faster
+byte-loading path. The 85-2A/85-3 support milestone is complete and accepted.
+Paging follows
+the local web reference (`src/memory.js`, `src/systempio.js`) and the
+[AllRAM hardware description](https://pmd85.borik.net/wiki/AllRAM).
+The DSR cassette path uses the Manchester framing and timing documented in
+[MAME's PMD cassette implementation](https://github.com/mamedev/mame/blob/master/src/lib/formats/pmd_cas.cpp).
 
 Emulator hotkeys are shared by every machine. Scroll Lock opens the menu
 without a modifier. Reset is available in the menu, and Ondra has a menu

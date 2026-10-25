@@ -44,9 +44,12 @@ const uint8_t vdp_palette_rgb222[16] = {
     VGA_RGB(204, 204, 204), VGA_RGB(255, 255, 255)
 };
 #else
+// Preserve red/yellow hue on RGB222: light red = (255,170,170),
+// light yellow = (255,255,170). Independent channel rounding made the
+// old light-yellow entry pink; keep the two reds distinguishable.
 const uint8_t vdp_palette_rgb222[16] = {
     0x00, 0x00, 0x09, 0x1D, 0x17, 0x27, 0x25, 0x1F,
-    0x35, 0x39, 0x29, 0x3A, 0x09, 0x26, 0x2A, 0x3F
+    0x35, 0x3A, 0x29, 0x3E, 0x09, 0x26, 0x2A, 0x3F
 };
 #endif
 

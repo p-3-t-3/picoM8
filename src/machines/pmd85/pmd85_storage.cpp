@@ -3,6 +3,7 @@
 #include <SD.h>
 #include "sd_files.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern "C" {
@@ -37,33 +38,30 @@ static int valid_media(pmd85_media_t media) {
 }
 
 // 1 = nahráno, 0 = chyba (text v last_error), -1 = soubor neexistuje.
-static int load_monitor_file(const char *path) {
+static int load_monitor_file(const char *path, const pmd85_variant_t *variant) {
     File file = SD.open(path, FILE_READ);
     if (!file) return -1;
-    if (file.size() != PMD85_MONITOR_SIZE) {
+    if (file.size() != variant->monitor_size) {
         file.close();
         set_error("Monitor PMD 85 má špatnou velikost");
         return 0;
     }
 
-    // Čte se po blocích rovnou do monitoru; při chybě se vrátí vestavěný.
-    uint8_t buf[512];
-    uint32_t pos = 0;
-    while (pos < PMD85_MONITOR_SIZE) {
-        size_t want = PMD85_MONITOR_SIZE - pos;
-        if (want > sizeof buf) want = sizeof buf;
-        if (!sd_read_exact(file, buf, want)) {
-            file.close();
-            pmd85_load_builtin_monitor();
-            media_path[PMD85_MEDIA_MONITOR][0] = '\0';
-            set_error("Monitor PMD 85 nelze přečíst");
-            return 0;
-        }
-        pmd85_monitor_write((uint16_t)pos, buf, (uint32_t)want);
-        pos += (uint32_t)want;
+    // Stage the image so a failed read/model change preserves the old ROM.
+    uint8_t *image = (uint8_t *)malloc(variant->monitor_size);
+    if (!image) {
+        file.close();
+        set_error("Not enough RAM to load the PMD monitor");
+        return 0;
     }
-
+    int ok = sd_read_exact(file, image, variant->monitor_size);
     file.close();
+    if (!ok) {
+        free(image);
+        set_error("Monitor PMD 85 nelze přečíst");
+        return 0;
+    }
+    pmd85_take_monitor(image, variant->monitor_size);
     sd_copy_name(media_path[PMD85_MEDIA_MONITOR], SD_FILE_PATH_MAX, path);
     return 1;
 }
@@ -84,23 +82,43 @@ static int load_module_file(const char *path) {
     return 1;
 }
 
-int pmd85_storage_load_boot_assets(void) {
-    pmd85_load_builtin_monitor();
-    pmd85_module_eject();
-    pmd85_tape_eject();
-    for (int m = 0; m < PMD85_MEDIA_COUNT; ++m) media_path[m][0] = '\0';
+int pmd85_storage_load_model(pmd85_variant_id_t id) {
     last_error[0] = '\0';
-
-    // Chybějící karta není chyba, PMD 85 má vestavěný monitor.
-    if (!sd_card_init()) return 1;
-
+    const pmd85_variant_t *variant = pmd85_variant_get(id);
+    if (!variant) {
+        set_error("Unknown PMD model");
+        return 0;
+    }
     char path[SD_FILE_PATH_MAX];
-    sd_join_path(path, sizeof path, PMD85_SD_ROM_DIR, "monit1.rom");
-    load_monitor_file(path);
+    sd_join_path(path, sizeof path, PMD85_SD_ROM_DIR, variant->monitor_file);
+    const int card = sd_card_init();
+    const int result = card ? load_monitor_file(path, variant) : -1;
+    if (result == 0) return 0;
+    if (result < 0) {
+        if (id != PMD85_VARIANT_1) {
+            snprintf(last_error, sizeof last_error, "Required monitor: %s (%u bytes)",
+                     variant->monitor_file, (unsigned)variant->monitor_size);
+            return 0;
+        }
+        pmd85_load_builtin_monitor();
+        media_path[PMD85_MEDIA_MONITOR][0] = '\0';
+    }
 
-    sd_join_path(path, sizeof path, PMD85_SD_MODULE_DIR, "basic1.rmm");
-    load_module_file(path);
-    return last_error[0] == '\0';
+    pmd85_select_variant(id);
+    media_path[PMD85_MEDIA_MODULE][0] = '\0';
+    pmd85_module_eject();
+    if (card) {
+        sd_join_path(path, sizeof path, PMD85_SD_MODULE_DIR, variant->module_file);
+        load_module_file(path); // Optional; an error still leaves a valid monitor.
+    }
+    return 1;
+}
+
+int pmd85_storage_load_boot_assets(void) {
+    if (!pmd85_storage_load_model(pmd85_current_variant()->id)) return 0;
+    pmd85_tape_eject();
+    media_path[PMD85_MEDIA_TAPE][0] = '\0';
+    return 1;
 }
 
 const char *pmd85_storage_last_error(void) { return last_error; }
@@ -145,7 +163,13 @@ int pmd85_storage_load(pmd85_media_t media, const char *path) {
     last_error[0] = '\0';
 
     if (!path || !path[0]) {
-        if (media == PMD85_MEDIA_MONITOR) pmd85_load_builtin_monitor();
+        if (media == PMD85_MEDIA_MONITOR) {
+            if (pmd85_current_variant()->id != PMD85_VARIANT_1) {
+                set_error("This PMD model requires its SD monitor ROM");
+                return 0;
+            }
+            pmd85_load_builtin_monitor();
+        }
         else if (media == PMD85_MEDIA_MODULE) pmd85_module_eject();
         else if (media == PMD85_MEDIA_TAPE) pmd85_tape_eject();
         else return 0;
@@ -160,7 +184,8 @@ int pmd85_storage_load(pmd85_media_t media, const char *path) {
 
     int result;
     switch (media) {
-    case PMD85_MEDIA_MONITOR: result = load_monitor_file(path); break;
+    case PMD85_MEDIA_MONITOR:
+        result = load_monitor_file(path, pmd85_current_variant()); break;
     case PMD85_MEDIA_MODULE:  result = load_module_file(path); break;
     case PMD85_MEDIA_TAPE: {
         const char *error = pmd85_tape_insert(path);

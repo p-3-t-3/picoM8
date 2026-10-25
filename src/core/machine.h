@@ -46,7 +46,8 @@ typedef struct {
 typedef enum {
     MACHINE_MENU_STAY = 0,              // zůstat v menu a překreslit ho
     MACHINE_MENU_RESUME,                // zavřít menu a pokračovat v emulaci
-    MACHINE_MENU_NMI                    // close menu; emulation core requests NMI
+    MACHINE_MENU_NMI,                   // close menu; emulation core requests NMI
+    MACHINE_MENU_RESET                  // close menu; emulation core resets the machine
 } machine_menu_result_t;
 
 typedef struct {

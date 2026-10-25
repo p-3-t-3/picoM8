@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1085" viewBox="0 0 1080 1085">
+<title>TMS9918 RGB222 palette audit</title>
+<desc>Reference RGB approximation, original firmware RGB222 palette, and a trial changing only light red and light yellow. Hardware comparison confirms an improvement, with some mismatch to the original colours remaining.</desc>
+<rect width="1080" height="1085" fill="#171a20"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#edf0f5">
+<text x="32" y="45" font-size="27" font-weight="bold">TMS9918 / RGB222 palette comparison</text>
+<text x="32" y="75" font-size="15" fill="#bdc4ce">Software audit · nominal RGB222 levels 0, 85, 170, 255 · 24 October 2026</text>
+<text x="32" y="101" font-size="14" fill="#bdc4ce">Hardware checked: light red and light yellow improved; some mismatch remains.</text>
+<text x="32" y="144" font-size="17" font-weight="bold">VDP colour</text>
+<text x="244" y="144" font-size="17" font-weight="bold">RGB reference*</text>
+<text x="512" y="144" font-size="17" font-weight="bold">Original RGB222</text>
+<text x="780" y="144" font-size="17" font-weight="bold">Two-colour trial</text>
+<rect x="24" y="162" width="1032" height="51" rx="4" fill="#1f242b"/>
+<text x="36" y="192" font-size="15">1  Black</text>
+<rect x="244" y="170" width="68" height="34" rx="3" fill="#000000" stroke="#626a76"/>
+<text x="324" y="191" font-family="Menlo,monospace" font-size="12">0,0,0</text>
+<rect x="512" y="170" width="68" height="34" rx="3" fill="#000000" stroke="#626a76"/>
+<text x="592" y="191" font-family="Menlo,monospace" font-size="12">0,0,0</text>
+<rect x="780" y="170" width="68" height="34" rx="3" fill="#000000" stroke="#626a76"/>
+<text x="860" y="191" font-family="Menlo,monospace" font-size="12">0,0,0</text>
+<rect x="24" y="215" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="245" font-size="15">2  Medium green</text>
+<rect x="244" y="223" width="68" height="34" rx="3" fill="#21c842" stroke="#626a76"/>
+<text x="324" y="244" font-family="Menlo,monospace" font-size="12">33,200,66</text>
+<rect x="512" y="223" width="68" height="34" rx="3" fill="#00aa55" stroke="#626a76"/>
+<text x="592" y="244" font-family="Menlo,monospace" font-size="12">0,170,85</text>
+<rect x="780" y="223" width="68" height="34" rx="3" fill="#00aa55" stroke="#626a76"/>
+<text x="860" y="244" font-family="Menlo,monospace" font-size="12">0,170,85</text>
+<rect x="24" y="268" width="1032" height="51" rx="4" fill="#1f242b"/>
+<text x="36" y="298" font-size="15">3  Light green</text>
+<rect x="244" y="276" width="68" height="34" rx="3" fill="#5edc78" stroke="#626a76"/>
+<text x="324" y="297" font-family="Menlo,monospace" font-size="12">94,220,120</text>
+<rect x="512" y="276" width="68" height="34" rx="3" fill="#55ff55" stroke="#626a76"/>
+<text x="592" y="297" font-family="Menlo,monospace" font-size="12">85,255,85</text>
+<rect x="780" y="276" width="68" height="34" rx="3" fill="#55ff55" stroke="#626a76"/>
+<text x="860" y="297" font-family="Menlo,monospace" font-size="12">85,255,85</text>
+<rect x="24" y="321" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="351" font-size="15">4  Dark blue</text>
+<rect x="244" y="329" width="68" height="34" rx="3" fill="#5455ed" stroke="#626a76"/>
+<text x="324" y="350" font-family="Menlo,monospace" font-size="12">84,85,237</text>
+<rect x="512" y="329" width="68" height="34" rx="3" fill="#5555ff" stroke="#626a76"/>
+<text x="592" y="350" font-family="Menlo,monospace" font-size="12">85,85,255</text>
+<rect x="780" y="329" width="68" height="34" rx="3" fill="#5555ff" stroke="#626a76"/>
+<text x="860" y="350" font-family="Menlo,monospace" font-size="12">85,85,255</text>
+<rect x="24" y="374" width="1032" height="51" rx="4" fill="#1f242b"/>
+<text x="36" y="404" font-size="15">5  Light blue</text>
+<rect x="244" y="382" width="68" height="34" rx="3" fill="#7d76fc" stroke="#626a76"/>
+<text x="324" y="403" font-family="Menlo,monospace" font-size="12">125,118,252</text>
+<rect x="512" y="382" width="68" height="34" rx="3" fill="#aa55ff" stroke="#626a76"/>
+<text x="592" y="403" font-family="Menlo,monospace" font-size="12">170,85,255</text>
+<rect x="780" y="382" width="68" height="34" rx="3" fill="#aa55ff" stroke="#626a76"/>
+<text x="860" y="403" font-family="Menlo,monospace" font-size="12">170,85,255</text>
+<rect x="24" y="427" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="457" font-size="15">6  Dark red</text>
+<rect x="244" y="435" width="68" height="34" rx="3" fill="#d4524d" stroke="#626a76"/>
+<text x="324" y="456" font-family="Menlo,monospace" font-size="12">212,82,77</text>
+<rect x="512" y="435" width="68" height="34" rx="3" fill="#aa5555" stroke="#626a76"/>
+<text x="592" y="456" font-family="Menlo,monospace" font-size="12">170,85,85</text>
+<rect x="780" y="435" width="68" height="34" rx="3" fill="#aa5555" stroke="#626a76"/>
+<text x="860" y="456" font-family="Menlo,monospace" font-size="12">170,85,85</text>
+<rect x="24" y="480" width="1032" height="51" rx="4" fill="#1f242b"/>
+<text x="36" y="510" font-size="15">7  Cyan</text>
+<rect x="244" y="488" width="68" height="34" rx="3" fill="#42ebf5" stroke="#626a76"/>
+<text x="324" y="509" font-family="Menlo,monospace" font-size="12">66,235,245</text>
+<rect x="512" y="488" width="68" height="34" rx="3" fill="#55ffff" stroke="#626a76"/>
+<text x="592" y="509" font-family="Menlo,monospace" font-size="12">85,255,255</text>
+<rect x="780" y="488" width="68" height="34" rx="3" fill="#55ffff" stroke="#626a76"/>
+<text x="860" y="509" font-family="Menlo,monospace" font-size="12">85,255,255</text>
+<rect x="24" y="533" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="563" font-size="15">8  Medium red</text>
+<rect x="244" y="541" width="68" height="34" rx="3" fill="#fc5554" stroke="#626a76"/>
+<text x="324" y="562" font-family="Menlo,monospace" font-size="12">252,85,84</text>
+<rect x="512" y="541" width="68" height="34" rx="3" fill="#ff5555" stroke="#626a76"/>
+<text x="592" y="562" font-family="Menlo,monospace" font-size="12">255,85,85</text>
+<rect x="780" y="541" width="68" height="34" rx="3" fill="#ff5555" stroke="#626a76"/>
+<text x="860" y="562" font-family="Menlo,monospace" font-size="12">255,85,85</text>
+<rect x="24" y="586" width="1032" height="51" rx="4" fill="#272d36"/>
+<text x="36" y="616" font-size="15">9  Light red</text>
+<rect x="244" y="594" width="68" height="34" rx="3" fill="#ff7978" stroke="#626a76"/>
+<text x="324" y="615" font-family="Menlo,monospace" font-size="12">255,121,120</text>
+<rect x="512" y="594" width="68" height="34" rx="3" fill="#ffaa55" stroke="#626a76"/>
+<text x="592" y="615" font-family="Menlo,monospace" font-size="12">255,170,85</text>
+<rect x="780" y="594" width="68" height="34" rx="3" fill="#ffaaaa" stroke="#f0cf6a"/>
+<text x="860" y="615" font-family="Menlo,monospace" font-size="12">255,170,170</text>
+<rect x="24" y="639" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="669" font-size="15">A  Dark yellow</text>
+<rect x="244" y="647" width="68" height="34" rx="3" fill="#d4c154" stroke="#626a76"/>
+<text x="324" y="668" font-family="Menlo,monospace" font-size="12">212,193,84</text>
+<rect x="512" y="647" width="68" height="34" rx="3" fill="#aaaa55" stroke="#626a76"/>
+<text x="592" y="668" font-family="Menlo,monospace" font-size="12">170,170,85</text>
+<rect x="780" y="647" width="68" height="34" rx="3" fill="#aaaa55" stroke="#626a76"/>
+<text x="860" y="668" font-family="Menlo,monospace" font-size="12">170,170,85</text>
+<rect x="24" y="692" width="1032" height="51" rx="4" fill="#272d36"/>
+<text x="36" y="722" font-size="15">B  Light yellow</text>
+<rect x="244" y="700" width="68" height="34" rx="3" fill="#e6ce80" stroke="#626a76"/>
+<text x="324" y="721" font-family="Menlo,monospace" font-size="12">230,206,128</text>
+<rect x="512" y="700" width="68" height="34" rx="3" fill="#ffaaaa" stroke="#626a76"/>
+<text x="592" y="721" font-family="Menlo,monospace" font-size="12">255,170,170</text>
+<rect x="780" y="700" width="68" height="34" rx="3" fill="#ffffaa" stroke="#f0cf6a"/>
+<text x="860" y="721" font-family="Menlo,monospace" font-size="12">255,255,170</text>
+<rect x="24" y="745" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="775" font-size="15">C  Dark green</text>
+<rect x="244" y="753" width="68" height="34" rx="3" fill="#21b03b" stroke="#626a76"/>
+<text x="324" y="774" font-family="Menlo,monospace" font-size="12">33,176,59</text>
+<rect x="512" y="753" width="68" height="34" rx="3" fill="#00aa55" stroke="#626a76"/>
+<text x="592" y="774" font-family="Menlo,monospace" font-size="12">0,170,85</text>
+<rect x="780" y="753" width="68" height="34" rx="3" fill="#00aa55" stroke="#626a76"/>
+<text x="860" y="774" font-family="Menlo,monospace" font-size="12">0,170,85</text>
+<rect x="24" y="798" width="1032" height="51" rx="4" fill="#1f242b"/>
+<text x="36" y="828" font-size="15">D  Magenta</text>
+<rect x="244" y="806" width="68" height="34" rx="3" fill="#c95bba" stroke="#626a76"/>
+<text x="324" y="827" font-family="Menlo,monospace" font-size="12">201,91,186</text>
+<rect x="512" y="806" width="68" height="34" rx="3" fill="#aa55aa" stroke="#626a76"/>
+<text x="592" y="827" font-family="Menlo,monospace" font-size="12">170,85,170</text>
+<rect x="780" y="806" width="68" height="34" rx="3" fill="#aa55aa" stroke="#626a76"/>
+<text x="860" y="827" font-family="Menlo,monospace" font-size="12">170,85,170</text>
+<rect x="24" y="851" width="1032" height="51" rx="4" fill="#171a20"/>
+<text x="36" y="881" font-size="15">E  Gray</text>
+<rect x="244" y="859" width="68" height="34" rx="3" fill="#cccccc" stroke="#626a76"/>
+<text x="324" y="880" font-family="Menlo,monospace" font-size="12">204,204,204</text>
+<rect x="512" y="859" width="68" height="34" rx="3" fill="#aaaaaa" stroke="#626a76"/>
+<text x="592" y="880" font-family="Menlo,monospace" font-size="12">170,170,170</text>
+<rect x="780" y="859" width="68" height="34" rx="3" fill="#aaaaaa" stroke="#626a76"/>
+<text x="860" y="880" font-family="Menlo,monospace" font-size="12">170,170,170</text>
+<rect x="24" y="904" width="1032" height="51" rx="4" fill="#1f242b"/>
+<text x="36" y="934" font-size="15">F  White</text>
+<rect x="244" y="912" width="68" height="34" rx="3" fill="#ffffff" stroke="#626a76"/>
+<text x="324" y="933" font-family="Menlo,monospace" font-size="12">255,255,255</text>
+<rect x="512" y="912" width="68" height="34" rx="3" fill="#ffffff" stroke="#626a76"/>
+<text x="592" y="933" font-family="Menlo,monospace" font-size="12">255,255,255</text>
+<rect x="780" y="912" width="68" height="34" rx="3" fill="#ffffff" stroke="#626a76"/>
+<text x="860" y="933" font-family="Menlo,monospace" font-size="12">255,255,255</text>
+<text x="32" y="993" font-size="13" fill="#bdc4ce">* RGB approximation from TI table 2-3 colour-difference signals; composite decoding and real displays vary.</text>
+<text x="32" y="1017" font-size="13" fill="#bdc4ce">Transparent index 0 is omitted. Medium and dark green share one RGB222 value in both shown palettes.</text>
+<text x="32" y="1041" font-size="13" fill="#bdc4ce">Modelled ΔE00: light red 26.6 → 11.4; light yellow 32.6 → 11.8. Lower is closer to the RGB reference.</text>
+</g></svg>

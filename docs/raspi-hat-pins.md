@@ -1,6 +1,6 @@
 # Raspberry Pi 3B+ HAT pin assignments
 
-This document describes the RGB222 VGA, six-input joystick, mono speaker,
+This document describes the RGB222 VGA, single-fire joystick, mono speaker,
 HDMI/VGA selector and I2C expansion connections for the proposed raspiM8 HAT.
 
 **GPIO numbers are BCM numbers. Header pins are physical positions on the
@@ -13,16 +13,18 @@ pin 32; header pin 12 is GPIO18.
   the diagnostic pattern and all four emulators.
 - **Tested:** GPIO24 boot-time HDMI/VGA selection with both kernels on one
   SD card; GND selects HDMI and 3.3 V selects RGB222 VGA on Pi 3B+.
-- **Planned:** proposed HAT assignments for joystick, speaker and
+- **Implemented, hardware validation pending:** five active-low inputs for
+  a passive Atari/C64 joystick, mapped to SORD M5 and MSX1 joystick 1.
+- **Planned:** proposed HAT assignments for speaker and
   software I2C. These are not yet implemented or confirmed on a HAT PCB.
 - **Optional:** an expansion interrupt input, not required for the first board.
-- **Reserved:** serial debugging and HAT identification; do not allocate
+- **Reserved:** future fire 2, serial debugging and HAT identification; do not allocate
   these pins to other HAT functions.
 - **Spare:** no assignment in this proposal.
 
-VGA assignments must stay unchanged to match the tested wiring. Joystick
-signal-to-GPIO assignments below are a concrete proposal, not a finalized
-connector or PCB pinout.
+VGA assignments must stay unchanged to match the tested wiring. The joystick
+connector uses the common Atari/C64 single-fire pinout below. The complete
+HAT PCB has not yet been validated.
 
 ## Quick list by function
 
@@ -33,12 +35,12 @@ connector or PCB pinout.
 | VGA red | GPIO26 + GPIO27 | 37 + 13 | Tested; weaker + stronger bit |
 | VGA horizontal sync | GPIO3 | 5 | Tested; separate H sync |
 | VGA vertical sync | GPIO2 | 3 | Tested; separate V sync |
-| Joystick up | GPIO6 | 31 | Planned input |
-| Joystick down | GPIO7 | 26 | Planned input |
-| Joystick left | GPIO8 | 24 | Planned input |
-| Joystick right | GPIO9 | 21 | Planned input |
-| Joystick fire 1 | GPIO16 | 36 | Planned input |
-| Joystick fire 2 | GPIO20 | 38 | Planned input |
+| Joystick up | GPIO6 | 31 | Implemented input; hardware check pending |
+| Joystick down | GPIO7 | 26 | Implemented input; hardware check pending |
+| Joystick left | GPIO8 | 24 | Implemented input; hardware check pending |
+| Joystick right | GPIO9 | 21 | Implemented input; hardware check pending |
+| Joystick fire 1 | GPIO16 | 36 | Implemented input; hardware check pending |
+| Future joystick fire 2 | GPIO20 | 38 | Reserved; not connected or configured |
 | Mono speaker audio | GPIO12 | 32 | Planned PWM output to filter/amplifier |
 | HDMI/VGA selector | GPIO24 | 18 | Tested boot-time input; low = HDMI, high = VGA |
 | Expansion I2C SDA | GPIO4 | 7 | Planned software I2C |
@@ -48,9 +50,10 @@ connector or PCB pinout.
 | HAT ID SDA + SCL | GPIO0 + GPIO1 | 27 + 28 | Reserved for identification EEPROM |
 | Unassigned GPIOs | GPIO13, GPIO21, GPIO22, GPIO23, GPIO25 | 33, 40, 15, 16, 22 | Spare |
 
-The five core HAT functions use **18 GPIOs**. Serial debugging and HAT ID
-reserve another four. Six GPIOs remain outside the core assignment: five
-unassigned pins and GPIO17 provisionally set aside for an optional interrupt.
+The five core HAT functions use **17 GPIOs**, including planned speaker and
+I2C connections. GPIO20 is reserved for future fire 2; serial debugging and
+HAT ID reserve another four. Six GPIOs remain outside those assignments:
+five unassigned pins and GPIO17 for an optional interrupt.
 
 ## Complete 40-pin header list
 
@@ -79,24 +82,24 @@ of the HAT PCB. Check pin 1 and connector orientation before routing.
 | 18 | GPIO24 | HDMI/VGA selector | Tested |
 | 19 | GPIO10 | VGA blue, weaker bit | Tested |
 | 20 | GND | Common ground | Ground |
-| 21 | GPIO9 | Joystick right | Planned |
+| 21 | GPIO9 | Joystick right | Implemented; hardware check pending |
 | 22 | GPIO25 | Unassigned | Spare |
 | 23 | GPIO11 | VGA blue, stronger bit | Tested |
-| 24 | GPIO8 | Joystick left | Planned |
+| 24 | GPIO8 | Joystick left | Implemented; hardware check pending |
 | 25 | GND | Common ground | Ground |
-| 26 | GPIO7 | Joystick down | Planned |
+| 26 | GPIO7 | Joystick down | Implemented; hardware check pending |
 | 27 | GPIO0 / ID_SD | HAT identification EEPROM SDA | Reserved |
 | 28 | GPIO1 / ID_SC | HAT identification EEPROM SCL | Reserved |
 | 29 | GPIO5 | Expansion I2C SCL | Planned |
 | 30 | GND | Common ground | Ground |
-| 31 | GPIO6 | Joystick up | Planned |
+| 31 | GPIO6 | Joystick up | Implemented; hardware check pending |
 | 32 | GPIO12 | Mono PWM audio to filter/amplifier | Planned |
 | 33 | GPIO13 | Unassigned; not reserved for a second audio channel | Spare |
 | 34 | GND | Common ground | Ground |
 | 35 | GPIO19 | VGA green, stronger bit | Tested |
-| 36 | GPIO16 | Joystick fire 1 | Planned |
+| 36 | GPIO16 | Joystick fire 1 | Implemented; hardware check pending |
 | 37 | GPIO26 | VGA red, weaker bit | Tested |
-| 38 | GPIO20 | Joystick fire 2 | Planned |
+| 38 | GPIO20 | Future joystick fire 2 | Reserved; not connected |
 | 39 | GND | Common ground | Ground |
 | 40 | GPIO21 | Unassigned | Spare |
 
@@ -119,15 +122,44 @@ of the HAT PCB. Check pin 1 and connector orientation before routing.
 
 ### Joystick
 
-Use six active-low inputs with pull-ups to 3.3 V; a passive joystick contact
-connects its signal to ground when pressed. Native GPIO inputs keep the
-joystick independent of an I2C expander.
+Use a **male DE9 on the HAT**, accepting the female plug of a passive
+Atari/C64 single-fire joystick. These are connector pin numbers, not Pi
+header positions; use the molded numbers and check the mirrored solder-side
+view before wiring.
 
-**The DE9 connector pinout is not specified by this document.** Agree the
-exact direction, Fire1, Fire2, ground and any power connections before PCB
-layout. Check connector front/back orientation. Powered joystick electronics
-must not expose the Pi GPIOs to 5 V; add suitable protection or level conversion
-where needed.
+| DE9 pin | Function | BCM GPIO | Pi header pin |
+| --- | --- | --- | --- |
+| 1 | Up | GPIO6 | 31 |
+| 2 | Down | GPIO7 | 26 |
+| 3 | Left | GPIO8 | 24 |
+| 4 | Right | GPIO9 | 21 |
+| 5 | Not connected | — | — |
+| 6 | Fire | GPIO16 | 36 |
+| 7 | Not connected; no controller power | — | — |
+| 8 | Ground | GND | e.g. 30 |
+| 9 | Not connected | — | — |
+
+Firmware configures the five signals as inputs with internal pull-ups to
+3.3 V. Each passive contact connects its signal to DE9 pin 8 when pressed;
+an unplugged joystick reads neutral. GPIO20 remains untouched for future
+fire 2. No DE9 pin supplies 5 V or 3.3 V in this version.
+
+This connection supports passive switch joysticks only. Powered autofire,
+independent second fire, paddles, mice and other controller protocols are
+outside this version. Any later powered interface must keep 5 V away from
+the Pi GPIO inputs.
+
+The physical joystick is merged with the existing SORD M5 keypad/left-Alt
+joystick controls. MSX1 sees it as joystick 1 through PSG registers 14/15;
+joystick 2 is disconnected. The HAT connector remains Atari/C64 wired even
+while emulating MSX; do not substitute an MSX controller pinout. Ondra and
+PMD 85 retain their keyboard controls; joystick-to-key mappings are deferred.
+
+Add `joysticktest=1` to the single line in the card's `cmdline.txt` for an
+on-screen contact diagnostic, then press Enter to continue. Check neutral,
+each direction, diagonals, fire and direction-plus-fire with both display
+outputs. Firmware builds and host input tests are checked; physical joystick
+operation still needs confirmation on Pi 3B+.
 
 ### Mono speaker
 
@@ -185,3 +217,5 @@ Software I2C and expander interrupt handling still need implementation.
 - [GPIO-based boot configuration selection](https://www.raspberrypi.com/documentation/computers/config_txt.html#the-gpio-filter).
 - Current VGA configuration: [config-vga222.txt](../ports/raspi/sdcard/config-vga222.txt).
 - [VGA build and test instructions](../ports/raspi/README.md#rgb222-vga-on-pi-3b).
+- [Atari joystick schematic, field service manual section 7](https://www.atarimania.com/2600/files/vcs_domestic_field_service_manual.pdf).
+- [MSX Technical Data Book, PSG bit assignments section 1.7.12](https://map.grauw.nl/resources/system/msxtech.pdf).

@@ -9,15 +9,38 @@
 
 #include <stdio.h>
 
+static void model_row(int index, char *line, size_t size, void *ctx) {
+    (void)ctx;
+    const pmd85_variant_t *variant = pmd85_variant_get((pmd85_variant_id_t)index);
+    snprintf(line, size, "%s", variant->name);
+}
+
+static int choose_model(pmd85_variant_id_t selected) {
+    return menu_select_list("PMD 85 model", "Model", PMD85_VARIANT_COUNT,
+                            (int)selected, model_row, NULL, MENU_FLAG_CANCEL);
+}
+
 int pmd85_menu_prepare(void) {
-    if (!pmd85_storage_load_boot_assets())
-        menu_message("Médium PMD 85 nelze načíst:",
-                     pmd85_storage_last_error());
-    return 1;
+    int selected = (int)pmd85_current_variant()->id;
+    for (;;) {
+        selected = choose_model((pmd85_variant_id_t)selected);
+        if (selected < 0) return 0;
+        pmd85_variant_id_t previous = pmd85_current_variant()->id;
+        pmd85_select_variant((pmd85_variant_id_t)selected);
+        if (!pmd85_storage_load_boot_assets()) {
+            pmd85_select_variant(previous);
+            menu_message("Médium PMD 85 nelze načíst:", pmd85_storage_last_error());
+            continue;
+        }
+        if (pmd85_storage_last_error()[0])
+            menu_message("ROM modul nelze načíst:", pmd85_storage_last_error());
+        return 1;
+    }
 }
 
 enum {
-    ITEM_MONITOR = 0,
+    ITEM_MODEL = 0,
+    ITEM_MONITOR,
     ITEM_MODULE,
     ITEM_TAPE,
     ITEM_SCREEN,
@@ -27,6 +50,7 @@ enum {
 // Rozpracovaný stav monitoru a modulu; prázdná cesta = vestavěný monitor
 // / bez modulu. Kazeta rozpracovaný stav nemá.
 static char pending_path[PMD85_MEDIA_TAPE][SD_FILE_PATH_MAX];
+static pmd85_variant_id_t pending_model;
 
 static void copy_text(char *dst, size_t dst_size, const char *src) {
     snprintf(dst, dst_size, "%s", src ? src : "");
@@ -137,8 +161,11 @@ static const char *detail_pending(pmd85_media_t media, const char *empty) {
 }
 
 static const char *detail_monitor(void) {
-    return detail_pending(PMD85_MEDIA_MONITOR, "vestavěný MONIT 1");
+    return detail_pending(PMD85_MEDIA_MONITOR,
+                          pending_model == PMD85_VARIANT_1 ? "vestavěný MONIT 1" : "ROM required");
 }
+
+static const char *detail_model(void) { return pmd85_variant_get(pending_model)->name; }
 
 static const char *detail_module(void) {
     return detail_pending(PMD85_MEDIA_MODULE, "žádný");
@@ -163,12 +190,14 @@ static uint8_t swatch_screen(void) {
 }
 
 static const char *detail_save(void) {
+    if (pending_model != pmd85_current_variant()->id) return "s resetem";
     if (pending_changed(PMD85_MEDIA_MONITOR)) return "s resetem";
     if (pending_changed(PMD85_MEDIA_MODULE)) return "bez resetu";
     return NULL;
 }
 
 static const machine_menu_item_t items[] = {
+    [ITEM_MODEL]   = { "Model", detail_model, NULL },
     [ITEM_MONITOR] = { "Monitor", detail_monitor, NULL },
     [ITEM_MODULE]  = { "ROM modul", detail_module, NULL },
     [ITEM_TAPE]    = { "Kazeta", detail_tape, NULL },
@@ -177,6 +206,7 @@ static const machine_menu_item_t items[] = {
 };
 
 static void menu_open(void) {
+    pending_model = pmd85_current_variant()->id;
     for (int m = 0; m < PMD85_MEDIA_TAPE; ++m)
         copy_text(pending_path[m], SD_FILE_PATH_MAX,
                   pmd85_storage_path((pmd85_media_t)m));
@@ -186,37 +216,68 @@ static void menu_open(void) {
 // obnovení stavu po zapnutí. Modul se čte přes port až na povel monitoru, takže se
 // dá vyměnit za běhu.
 static machine_menu_result_t save_changes(void) {
+    int model_changed = pending_model != pmd85_current_variant()->id;
     int monitor_changed = pending_changed(PMD85_MEDIA_MONITOR);
     int module_changed = pending_changed(PMD85_MEDIA_MODULE);
+    int reset_needed = model_changed;
+
+    if (model_changed) {
+        if (!pmd85_storage_load_model(pending_model)) {
+            menu_message("Médium PMD 85 nelze načíst:", pmd85_storage_last_error());
+            return MACHINE_MENU_STAY;
+        }
+        if (pmd85_storage_last_error()[0])
+            menu_message("ROM modul nelze načíst:", pmd85_storage_last_error());
+        const pmd85_variant_t *variant = pmd85_current_variant();
+        char path[SD_FILE_PATH_MAX];
+        sd_join_path(path, sizeof path, PMD85_SD_ROM_DIR, variant->monitor_file);
+        monitor_changed = sd_name_compare(path, pending_path[PMD85_MEDIA_MONITOR]) != 0 &&
+                          pending_changed(PMD85_MEDIA_MONITOR);
+        sd_join_path(path, sizeof path, PMD85_SD_MODULE_DIR, variant->module_file);
+        module_changed = sd_name_compare(path, pending_path[PMD85_MEDIA_MODULE]) != 0 &&
+                         pending_changed(PMD85_MEDIA_MODULE);
+    }
 
     if (monitor_changed) {
         if (!pmd85_storage_load(PMD85_MEDIA_MONITOR,
                                 pending_path[PMD85_MEDIA_MONITOR])) {
             menu_message("Monitor nelze načíst:", pmd85_storage_last_error());
             menu_open();
-            return MACHINE_MENU_STAY;
+            return reset_needed ? MACHINE_MENU_RESET : MACHINE_MENU_STAY;
         }
+        reset_needed = 1;
     }
     if (module_changed) {
         if (!pmd85_storage_load(PMD85_MEDIA_MODULE,
                                 pending_path[PMD85_MEDIA_MODULE])) {
             menu_message("ROM modul nelze načíst:",
                          pmd85_storage_last_error());
-            if (monitor_changed) pmd85_bus_reset(1);
             menu_open();
-            return MACHINE_MENU_STAY;
+            return reset_needed ? MACHINE_MENU_RESET : MACHINE_MENU_STAY;
         }
     }
 
-    if (monitor_changed) pmd85_bus_reset(1);
-    return MACHINE_MENU_RESUME;
+    // The common menu hands RESET back to the CPU core, including model changes.
+    return reset_needed ? MACHINE_MENU_RESET : MACHINE_MENU_RESUME;
 }
 
 static machine_menu_result_t menu_select(int index) {
     switch (index) {
+    case ITEM_MODEL: {
+        int selected = choose_model(pending_model);
+        if (selected >= 0 && selected != (int)pending_model) {
+            pending_model = (pmd85_variant_id_t)selected;
+            const pmd85_variant_t *variant = pmd85_variant_get(pending_model);
+            sd_join_path(pending_path[PMD85_MEDIA_MONITOR], SD_FILE_PATH_MAX,
+                          PMD85_SD_ROM_DIR, variant->monitor_file);
+            sd_join_path(pending_path[PMD85_MEDIA_MODULE], SD_FILE_PATH_MAX,
+                          PMD85_SD_MODULE_DIR, variant->module_file);
+        }
+        return MACHINE_MENU_STAY;
+    }
     case ITEM_MONITOR:
         choose_media(PMD85_MEDIA_MONITOR, "Výběr monitoru", "ROM",
-                     "IN vestavěný MONIT 1");
+                     pending_model == PMD85_VARIANT_1 ? "IN vestavěný MONIT 1" : NULL);
         return MACHINE_MENU_STAY;
     case ITEM_MODULE:
         choose_media(PMD85_MEDIA_MODULE, "Výběr ROM modulu", "Modul",

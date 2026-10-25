@@ -1,9 +1,10 @@
 // =====================================================================
 // pmd85_tape.h — kazeta PMD 85 přes USART 8251 (porty 1E/1F).
 // ---------------------------------------------------------------------
-// Model vychází z webového emulátoru pmd85. Monitor čte pásku
-// po bajtech: IN 1F / ANI 02 čeká na RxRDY, IN 1E vezme bajt. Signál na
-// pásce se proto neemuluje, stačí předávat hotové bajty ze souboru.
+// 85-1 uses the byte-oriented USART path: RxRDY on 1F, data on 1E.
+// The later monitors decode 1200-baud Manchester through DSR (status bit 7),
+// advanced by emulated CPU cycles. Playback starts on the DSR edge-poll loop;
+// ordinary keyboard/serial polling leaves an inserted tape at its beginning.
 //
 //   .pmd  surový proud pásky (leader 16×FF, 16×00, 16×55, hlavička, tělo)
 //   .ptp  kontejner: před každým blokem 2 bajty délky (LE), odstraní se
@@ -12,7 +13,7 @@
 // jako kazeta Ondry. Core 1 kazetu vkládá a vysouvá jen z menu, kdy Core 0
 // stojí. Zápis na pásku (MGSV) zatím není.
 // The unmodelled transmitter stays idle: status bits TxRDY and TxEMPTY
-// remain set, while RxRDY indicates whether another tape byte is available.
+// remain set; RxRDY requires an enabled receiver and an available tape byte.
 // Hardware verified: asserting TxEMPTY lets the monitor finish tape loading.
 // =====================================================================
 #ifndef PICOM8_PMD85_TAPE_H
@@ -30,9 +31,12 @@ void pmd85_tape_eject(void);
 int  pmd85_tape_inserted(void);
 int  pmd85_tape_progress_percent(void);   // 100 = dočteno
 
-// Core 0 (sběrnice). Zápisy na 1E/1F (mode a command 8251, data pro
-// MGSV) nemají na bajtové čtení vliv, proto je sběrnice zahazuje.
+// Core 0: 8251 mode/command writes control receiver enable and internal
+// reset. Data writes for MGSV are still discarded; TxEMPTY stays asserted.
 uint8_t pmd85_tape_io_read(uint8_t port);
+void pmd85_tape_io_write(uint8_t port, uint8_t value);
+void pmd85_tape_reset(int use_dsr);       // 85-1 byte USART; 85-2/2A/3 DSR waveform
+void pmd85_tape_advance(uint32_t tstates);
 void pmd85_tape_rewind(void);             // reset stroje pásku převine
 
 #ifdef __cplusplus

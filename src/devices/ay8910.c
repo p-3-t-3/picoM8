@@ -4,6 +4,8 @@
 
 #define REG_COUNT 16
 
+static ay8910_port_a_reader_t port_a_reader;
+
 // Registry: 0/1 perioda A, 2/3 B, 4/5 C, 6 šum, 7 mixér, 8-10 hlasitosti,
 // 11/12 perioda obálky, 13 tvar obálky, 14/15 I/O brány.
 enum {
@@ -166,9 +168,13 @@ void ay8910_write_data(uint8_t value) {
 }
 
 uint8_t ay8910_read_data(void) {
-    // Port A je na MSX vstup joysticku: 0xFF = nic nesešlápnuto.
-    if (ay.addr == R_IO_A) return 0xffu;
+    if (ay.addr == R_IO_A && !(ay.regs[R_MIXER] & 0x40u))
+        return port_a_reader ? port_a_reader(ay.regs[15]) : 0xffu;
     return ay.regs[ay.addr];
+}
+
+void ay8910_set_port_a_reader(ay8910_port_a_reader_t reader) {
+    port_a_reader = reader;
 }
 
 int ay8910_audible(void) {

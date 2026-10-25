@@ -75,6 +75,58 @@ keyboard_hotkey_test: $(KEYBOARD_TEST_SRCS) $(SRC)/platform/hid_keys.h \
 test-keyboard-hotkeys: keyboard_hotkey_test
 	./keyboard_hotkey_test
 
+JOYSTICK_TEST_SRCS := joystick_input_test.c $(SRC)/platform/usb_keyboard_input.c \
+    $(SRC)/machines/sordm5/sordm5_keyboard.c \
+    $(SRC)/machines/msx1/msx1_keyboard.c $(SRC)/machines/msx1/msx1_bus.c \
+    $(SRC)/machines/msx1/msx1_cartridge.c $(SRC)/machines/msx1/rom_cbios_msx1.c \
+    $(SRC)/devices/ay8910.c $(SRC)/devices/tms9918.c $(SRC)/devices/tms9918_video.c \
+    $(SRC)/cpu/z80/z80_core.c $(SRC)/cpu/z80/z80_cycles.c $(SRC)/cpu/z80/z80_tables.c \
+    $(SRC)/core/machine_ram.c $(SRC)/core/video.c
+
+joystick_input_test: $(JOYSTICK_TEST_SRCS) $(SRC)/platform/joystick.h $(SRC)/devices/ay8910.h
+	$(CC) $(CFLAGS) -DRASPIM8=1 -o $@ $(JOYSTICK_TEST_SRCS)
+
+joystick_gpio_test: joystick_gpio_test.cpp ../../ports/raspi/src/circle_joystick.cpp \
+                    ../../ports/raspi/src/circle_joystick.h $(SRC)/platform/joystick.h \
+                    raspi_stubs/circle/gpiopin.h
+	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -Iraspi_stubs -o $@ \
+		joystick_gpio_test.cpp ../../ports/raspi/src/circle_joystick.cpp
+
+test-joystick: joystick_input_test joystick_gpio_test
+	./joystick_input_test
+	./joystick_gpio_test
+
+# Reuse host_main.c for PMD integration tests and the host SD implementation;
+# no second emulator or replacement CPU is involved.
+PMD85_REFERENCE ?= ../../../pmd85
+PMD85_TEST_C := host_main.c $(SRC)/core/machine_ram.c $(SRC)/core/video.c \
+    $(SRC)/cpu/i8080/i8080_core.c $(SRC)/platform/usb_keyboard_input.c \
+    $(SRC)/machines/pmd85/pmd85_machine.c $(SRC)/machines/pmd85/pmd85_menu.c \
+    $(SRC)/machines/pmd85/pmd85_keyboard.c $(SRC)/machines/pmd85/pmd85_video.c \
+    $(SRC)/machines/pmd85/rom_monit1.c
+PMD85_TEST_CPP := $(SRC)/machines/pmd85/pmd85_storage.cpp \
+    $(SRC)/machines/pmd85/pmd85_module.cpp $(SRC)/machines/pmd85/pmd85_tape.cpp
+PMD85_TEST_FLAGS := $(CFLAGS) -DPICOM8_PMD85_MODEL_TEST -DPICOM8_ENABLE_AUDIO=1
+PMD85_TEST_SD_INCLUDE := -I../../ports/raspi/src/compat
+
+pmd85_model_test: $(PMD85_TEST_C) $(PMD85_TEST_CPP) \
+    $(wildcard $(SRC)/machines/pmd85/*.h) $(SRC)/machines/pmd85/pmd85_bus.c \
+    $(SRC)/core/machine.h $(SRC)/platform/menu.h $(SRC)/platform/sd_files.h
+	@mkdir -p .pmd85-test
+	@for src in $(PMD85_TEST_C); do \
+		$(CC) $(PMD85_TEST_FLAGS) -c $$src -o .pmd85-test/$$(basename $$src).o || exit 1; \
+	done
+	@for src in $(PMD85_TEST_CPP); do \
+		$(CXX) $(PMD85_TEST_FLAGS) $(PMD85_TEST_SD_INCLUDE) -std=c++11 -c $$src \
+			-o .pmd85-test/$$(basename $$src).o || exit 1; \
+	done
+	$(CXX) $(CFLAGS) $(PMD85_TEST_SD_INCLUDE) -std=c++11 \
+		-DPICOM8_PMD85_HOST_SD -x c++ -c host_main.c -o .pmd85-test/sd.o
+	$(CXX) $(CFLAGS) .pmd85-test/*.o -o $@
+
+test-pmd85: pmd85_model_test
+	./pmd85_model_test "$(PMD85_REFERENCE)"
+
 menu_action_test: menu_action_test.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c \
                   $(SRC)/platform/menu.h $(SRC)/core/machine.h pico/stdlib.h
 	$(CC) $(CFLAGS) -o $@ menu_action_test.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c
@@ -108,6 +160,6 @@ docs-img: menushot
 	mv machines.png ../../docs/img/picom8_vyber_pocitace.png
 
 clean:
-	rm -f picoM8host menushot vdp_palette_test hdmi_border_test rgb222_vga_test rgb222_vdp_test.o boot_media_test keyboard_hotkey_test menu_action_test menu_view_test *.pgm *.ppm *.png
+	rm -f picoM8host menushot vdp_palette_test hdmi_border_test rgb222_vga_test rgb222_vdp_test.o boot_media_test keyboard_hotkey_test joystick_input_test joystick_gpio_test pmd85_model_test .pmd85-test/*.o menu_action_test menu_view_test *.pgm *.ppm *.png
 
-.PHONY: all clean docs-img test-vdp-palette test-hdmi-border test-rgb222-vga test-boot-media test-keyboard-hotkeys test-menu-actions test-menu-view
+.PHONY: all clean docs-img test-vdp-palette test-hdmi-border test-rgb222-vga test-boot-media test-keyboard-hotkeys test-joystick test-pmd85 test-menu-actions test-menu-view

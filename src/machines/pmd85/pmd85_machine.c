@@ -5,17 +5,53 @@
 static const pmd85_variant_t pmd85_variants[PMD85_VARIANT_COUNT] = {
     {
         .id = PMD85_VARIANT_1,
-        .name = "PMD 85.1",
+        .name = "PMD 85-1",
         .video_mode = PMD85_VIDEO_COLOR,
+        .monitor_file = "monit1.rom", .module_file = "basic1.rmm",
+        .monitor_size = 0x1000, .all_ram = 0,
+    },
+    {
+        .id = PMD85_VARIANT_2, .name = "PMD 85-2",
+        .video_mode = PMD85_VIDEO_COLOR,
+        .monitor_file = "monit2.rom", .module_file = "basic2.rmm",
+        .monitor_size = 0x1000, .all_ram = 0,
+    },
+    {
+        .id = PMD85_VARIANT_2A, .name = "PMD 85-2A",
+        .video_mode = PMD85_VIDEO_COLOR,
+        .monitor_file = "monit2A.rom", .module_file = "basic2A.rmm",
+        .monitor_size = 0x1000, .all_ram = 1,
+    },
+    {
+        .id = PMD85_VARIANT_3, .name = "PMD 85-3",
+        .video_mode = PMD85_VIDEO_COLOR3,
+        .monitor_file = "monit3.rom", .module_file = "basic3.rmm",
+        .monitor_size = 0x2000, .all_ram = 1,
     },
 };
+
+static pmd85_variant_id_t selected_variant = PMD85_VARIANT_1;
+
+const pmd85_variant_t *pmd85_variant_get(pmd85_variant_id_t id) {
+    return id >= 0 && id < PMD85_VARIANT_COUNT ? &pmd85_variants[id] : NULL;
+}
+
+const pmd85_variant_t *pmd85_current_variant(void) {
+    return &pmd85_variants[selected_variant];
+}
+
+int pmd85_select_variant(pmd85_variant_id_t id) {
+    if (!pmd85_variant_get(id)) return 0;
+    selected_variant = id;
+    return 1;
+}
 
 const pmd85_variant_t *pmd85_default_variant(void) {
     return &pmd85_variants[PMD85_VARIANT_1];
 }
 
 static void pmd85_boot(void) {
-    pmd85_bus_init(pmd85_default_variant());
+    pmd85_bus_init(pmd85_current_variant());
 }
 
 static void pmd85_read_input(void) {
@@ -38,7 +74,7 @@ static void pmd85_reset(int cold) {
 }
 
 const machine_iface_t pmd85_machine = {
-    .name = "PMD 85.1",
+    .name = "PMD 85",
     .cpu_name = PICOM8_CPU_NAME,
     .fps = PMD85_FPS,
     .cpu_hz = PMD85_CPU_HZ,

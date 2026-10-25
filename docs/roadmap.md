@@ -18,7 +18,9 @@ testy palety a mapování procházejí. Ladění HDMI barev je odložené.
 
 ## Stroje a média
 
-- MSX1: doplnit joystick; port A registru AY-3-8910 čte 0xFF.
+- Raspberry Pi joystick: validate the passive Atari/C64 connector on hardware
+  with SORD M5 and MSX1. Second fire, powered autofire and joystick-to-key
+  mappings for Ondra/PMD 85 remain future work.
 - MSX1: vestavěný C-BIOS neobsahuje BASIC a vyžaduje cartridge ze SD.
   Pro běh bez SD by byla potřeba vhodně licencovaná vestavěná cartridge.
 - PMD 85: doplnit ukládání na pásku (`MGSV`).

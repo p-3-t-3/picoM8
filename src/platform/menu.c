@@ -624,6 +624,10 @@ menu_exit_t menu_run_machine(const machine_iface_t *machine) {
         }
 
         machine_menu_result_t action = menu->select(choice);
+        if (action == MACHINE_MENU_RESET) {
+            vga_menu_view(0);
+            return MENU_EXIT_RESET;
+        }
         if (action == MACHINE_MENU_NMI && machine->nmi) {
             vga_menu_view(0);
             return MENU_EXIT_NMI;

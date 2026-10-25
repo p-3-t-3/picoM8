@@ -1,4 +1,5 @@
 #include "pmd85_tape.h"
+#include "pmd85.h"
 
 #include <SD.h>
 #include "sd_files.h"
@@ -14,6 +15,23 @@ static uint8_t tape_end;            // blok s nulovou délkou nebo chyba čtení
 static volatile uint32_t tape_pos;  // pozice v souboru
 static uint32_t tape_size;
 static uint16_t block_left;         // .ptp: kolik bajtů bloku zbývá
+static uint8_t usart_mode_pending = 1;
+static uint8_t receiver_enabled;
+static uint8_t signal_mode;
+static uint8_t signal_armed;
+static uint8_t status_seen;
+static uint32_t status_gap;
+static uint32_t half_clock;
+static uint16_t pilot_left;
+static uint16_t pause_left;
+static uint8_t signal_level;
+static uint8_t frame_half;
+static uint8_t frame_byte;
+static uint8_t frame_active;
+static uint8_t leader_phase, leader_count;
+
+#define TAPE_CPU_HZ PMD85_CPU_HZ
+#define TAPE_HALF_HZ 2400u
 
 // Vlastní blok bufferu: jeden IN 1E pak jen zřídka sáhne na SD.
 static uint8_t buf[256];
@@ -53,24 +71,127 @@ static int tape_ready(void) {
     return 1;
 }
 
+static int tape_byte(uint8_t *value) {
+    if (!tape_ready()) return 0;
+    if (!next_file_byte(value)) {
+        tape_end = 1;
+        return 0;
+    }
+    if (tape_ptp) --block_left;
+    return 1;
+}
+
+// A raw header has 16 FF, 16 00, 16 55, then 15 header/checksum bytes.
+// Give the monitor time to print the header before the data block starts.
+static void signal_header_byte(uint8_t value) {
+    if (leader_phase == 3) {
+        if (--leader_count == 0) { pause_left = 1200; leader_phase = 0; }
+    } else if (leader_phase == 2) {
+        if (value == 0x55u) {
+            if (++leader_count == 16) { leader_phase = 3; leader_count = 15; }
+        } else { leader_phase = 0; leader_count = 0; }
+    } else if (leader_phase == 1) {
+        if (value == 0 && leader_count < 16) ++leader_count;
+        else if (value == 0x55u && leader_count == 16) { leader_phase = 2; leader_count = 1; }
+        else { leader_phase = 0; leader_count = value == 0xffu; }
+    } else if (value == 0xffu) {
+        if (leader_count < 16) ++leader_count;
+    } else if (value == 0 && leader_count == 16) {
+        leader_phase = 1; leader_count = 1;
+    } else leader_count = 0;
+}
+
+static void signal_next_half(void) {
+    if (pilot_left) {
+        signal_level = pilot_left & 1u;
+        --pilot_left;
+        return;
+    }
+    if (pause_left) {
+        signal_level = pause_left & 1u;
+        --pause_left;
+        return;
+    }
+    if (!frame_active) {
+        if (!tape_byte(&frame_byte)) { signal_level = 0; return; }
+        frame_half = 0;
+        frame_active = 1;
+    }
+    // 1200 baud Manchester, LSB first: start 0, eight data bits, two stop 1s.
+    const unsigned bit_index = frame_half / 2u;
+    const unsigned bit = bit_index == 0 ? 0 : bit_index <= 8
+                       ? (frame_byte >> (bit_index - 1u)) & 1u : 1u;
+    signal_level = (uint8_t)((frame_half & 1u) ? bit : !bit);
+    if (++frame_half == 22) {
+        frame_active = 0;
+        signal_header_byte(frame_byte);
+        if (tape_ptp && block_left == 0) pause_left = 1200;
+    }
+}
+
+void pmd85_tape_advance(uint32_t tstates) {
+    if (!signal_mode || !tape_open) return;
+    if (status_gap < 0xffffu) status_gap += tstates;
+    if (!signal_armed) return;
+    half_clock += tstates * TAPE_HALF_HZ;
+    while (half_clock >= TAPE_CPU_HZ) {
+        half_clock -= TAPE_CPU_HZ;
+        signal_next_half();
+    }
+}
+
 uint8_t pmd85_tape_io_read(uint8_t port) {
     // Tape output is not modelled: the transmitter is always idle, including
     // after a load when the monitor polls TxEMPTY before returning.
-    if (port & 1u)
+    if (port & 1u) {
+        if (signal_mode && tape_open && !receiver_enabled) {
+            // Auto-play when the monitor enters its tight DSR edge loop.
+            // Ordinary keyboard/serial polling must leave an inserted tape idle.
+            if (!signal_armed && status_seen && status_gap < 64u) {
+                signal_armed = 1;
+                pilot_left = 7200; // three seconds of mark before the header
+                half_clock = 0;
+            }
+            status_seen = 1;
+            status_gap = 0;
+            return (uint8_t)(STATUS_TXRDY | STATUS_TXEMPTY |
+                             (signal_level ? 0x80u : 0));
+        }
         return (uint8_t)(STATUS_TXRDY | STATUS_TXEMPTY |
-                         (tape_ready() ? STATUS_RXRDY : 0u));
-
-    if (!tape_ready()) return 0xff;
-    uint8_t value;
-    if (!next_file_byte(&value)) {
-        tape_end = 1;
-        return 0xff;
+                         (receiver_enabled && tape_ready() ? STATUS_RXRDY : 0u));
     }
-    if (tape_ptp) --block_left;
-    return value;
+
+    uint8_t value;
+    return receiver_enabled && tape_byte(&value) ? value : 0xff;
+}
+
+void pmd85_tape_io_write(uint8_t port, uint8_t value) {
+    if (!(port & 1u)) return; // Tape output is not implemented.
+    if (usart_mode_pending) {
+        // The monitors use asynchronous mode. A mode byte is not a command,
+        // even when its stop/parity bits overlap the internal-reset bit.
+        usart_mode_pending = 0;
+    } else if (value & 0x40u) {
+        usart_mode_pending = 1;
+        receiver_enabled = 0;
+    } else {
+        // 85-2/2A/3 leave Rx disabled while polling the keyboard/serial port.
+        // Only MGLD enables it; inserting a tape must not feed the keyboard.
+        receiver_enabled = (value & 0x04u) != 0;
+    }
+}
+
+void pmd85_tape_reset(int use_dsr) {
+    signal_mode = use_dsr != 0;
+    usart_mode_pending = 1;
+    receiver_enabled = 0;
+    pmd85_tape_rewind();
 }
 
 void pmd85_tape_rewind(void) {
+    signal_armed = status_seen = signal_level = frame_active = 0;
+    half_clock = pause_left = pilot_left = leader_phase = leader_count = 0;
+    status_gap = 0xffffu;
     if (!tape_open) return;
     tape_file.seek(0);
     tape_pos = 0;

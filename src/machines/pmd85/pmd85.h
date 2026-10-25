@@ -12,6 +12,7 @@
 
 #define PMD85_RAM_SIZE     0x10000u     // sdílená machine_ram
 #define PMD85_MONITOR_SIZE 0x1000u
+#define PMD85_MONITOR_MAX_SIZE 0x2000u
 #define PMD85_VRAM_START   0xC000u
 #define PMD85_VRAM_SIZE    0x4000u
 #define PMD85_SCREEN_W     288
@@ -23,6 +24,9 @@ extern "C" {
 
 typedef enum {
     PMD85_VARIANT_1 = 0,
+    PMD85_VARIANT_2,
+    PMD85_VARIANT_2A,
+    PMD85_VARIANT_3,
     PMD85_VARIANT_COUNT
 } pmd85_variant_id_t;
 
@@ -39,6 +43,10 @@ typedef struct {
     pmd85_variant_id_t id;
     const char *name;
     pmd85_video_mode_t video_mode;
+    const char *monitor_file;
+    const char *module_file;
+    uint16_t monitor_size;
+    uint8_t all_ram;
 } pmd85_variant_t;
 
 // Z každého obrazového řádku VRAM (64 bajtů) je vidět jen 48 sloupců,
@@ -66,15 +74,18 @@ const char *pmd85_video_mode_name(int mode);
 uint8_t     pmd85_video_mode_swatch(int mode);
 
 void pmd85_load_builtin_monitor(void);
-void pmd85_load_monitor(const uint8_t *data, uint32_t len);
-void pmd85_monitor_clear(void);
-void pmd85_monitor_write(uint16_t offset, const uint8_t *data, uint32_t len);
+int pmd85_load_monitor(const uint8_t *data, uint32_t len);
+// Adopt a successfully read heap image; the bus releases the previous image.
+void pmd85_take_monitor(uint8_t *data, uint32_t len);
 
 void pmd85_keyboard_update(void);
 void pmd85_keyboard_reset(void);
 uint8_t pmd85_keyboard_read_b(uint8_t port_a);
 
 const pmd85_variant_t *pmd85_default_variant(void);
+const pmd85_variant_t *pmd85_variant_get(pmd85_variant_id_t id);
+const pmd85_variant_t *pmd85_current_variant(void);
+int pmd85_select_variant(pmd85_variant_id_t id);
 
 // --- start a menu (pmd85_menu.c, Core 1) ---
 extern const machine_menu_t pmd85_menu;

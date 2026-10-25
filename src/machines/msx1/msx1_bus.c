@@ -4,6 +4,7 @@
 #include "../../cpu/z80/z80_adapter.h"
 #include "../../cpu/z80/z80.h"
 #include "../../devices/ay8910.h"
+#include "../../platform/joystick.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,18 @@ static uint8_t ppi_a;
 static uint8_t ppi_c;
 static uint8_t ppi_control;
 static uint8_t slot3_secondary;
+
+// The HAT is joystick 1. PSG R15 bit 6 selects the emulated connector;
+// bit 4 drives joystick 1's common return, and bits 0..3 are open-collector
+// trigger outputs. They affect emulated input only, never the physical GPIOs.
+static uint8_t psg_port_a_read(uint8_t port_b) {
+    const unsigned port = (port_b >> 6) & 1u;
+    uint8_t value = 0xffu;
+    if (!port && !(port_b & 0x10u)) value &= (uint8_t)~joystick_read();
+    const uint8_t triggers = (uint8_t)((port_b >> (port * 2u)) & 3u);
+    value &= (uint8_t)(0xcfu | (triggers << 4));
+    return value;
+}
 
 static inline uint8_t selected_slot(uint16_t address) {
     return (uint8_t)((ppi_a >> ((address >> 14) * 2)) & 3u);
@@ -159,6 +172,7 @@ void msx1_bus_reset(int cold) {
     }
     msx_cart_reset();
     ay8910_reset();
+    ay8910_set_port_a_reader(psg_port_a_read);
     if (vdp) vdp_reset(vdp);
     ppi_a = 0;                          // po resetu je všude slot 0
     slot3_secondary = 0;

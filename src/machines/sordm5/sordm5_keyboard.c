@@ -7,6 +7,7 @@
 #include "sordm5.h"
 #include "../../platform/hid_keys.h"
 #include "../../platform/usb_keyboard_input.h"
+#include "../../platform/joystick.h"
 
 #include <string.h>
 
@@ -219,7 +220,7 @@ void sordm5_keyboard_update(void) {
     for (unsigned i = 0; i < sizeof keycodes; ++i)
         if (keycodes[i]) press_usage(shift, keycodes[i]);
 
-    joystick = joystick_from_report(modifiers, keycodes);
+    joystick = joystick_from_report(modifiers, keycodes) | joystick_read();
 }
 
 uint8_t sordm5_keyboard_row(int row) {

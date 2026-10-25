@@ -10,9 +10,8 @@
 // C bez pico-sdk, takže se dá zkoušet na hostiteli — test/ay8910 umí
 // vyrobit WAV.
 //
-// Registry 14 a 15 nejsou zvuk, ale I/O brány. Na MSX je port A vstup
-// joysticku a BIOS ho čte; dokud joystick není, musí číst 0xFF, jinak
-// hry vidí zaseknutý směr.
+// Registers 14/15 are I/O ports. The machine supplies port A's input;
+// without a reader it floats high (0xFF).
 // =====================================================================
 #ifndef PICOM8_AY8910_H
 #define PICOM8_AY8910_H
@@ -33,6 +32,12 @@ void ay8910_reset(void);
 void    ay8910_write_addr(uint8_t value);
 void    ay8910_write_data(uint8_t value);
 uint8_t ay8910_read_data(void);
+
+// Core 0: wire port A's external input. The reader receives the port B
+// output latch for machines that use it to select the input device.
+// Wiring survives reset; NULL disconnects it. R7 bit 6 selects A's direction.
+typedef uint8_t (*ay8910_port_a_reader_t)(uint8_t port_b);
+void ay8910_set_port_a_reader(ay8910_port_a_reader_t reader);
 
 // Core 1: jeden vzorek do mixéru, nejvýš ±6144 (tři kanály naplno).
 int16_t ay8910_mix(void);

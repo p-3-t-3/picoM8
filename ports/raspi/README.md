@@ -1,6 +1,6 @@
 # raspiM8
 
-picoM8's machines (Ondra SPO 186, PMD 85.1, SORD M5, MSX1) on a bare-metal
+picoM8's machines (Ondra SPO 186, PMD 85-1/2/2A/3, SORD M5, MSX1) on a bare-metal
 Raspberry Pi 3B+, without Linux, built on [Circle](https://github.com/rsta2/circle).
 
 The machines, CPU cores, peripherals, video pipeline and menus are compiled
@@ -70,6 +70,21 @@ accepts an 8 kB `/sordm5/roms/monitor.rom`. On Raspberry Pi these system
 ROMs and cartridges occupy independent heap buffers, leaving the complete
 64 kB emulated address space available as RAM.
 
+PMD 85 selects a model at startup and uses the same directories for every
+model: `/pmd85/roms/monit1.rom`, `monit2.rom`, `monit2A.rom`, `monit3.rom`
+and `/pmd85/modules/basic1.rmm`, `basic2.rmm`, `basic2A.rmm`, `basic3.rmm`.
+The first three monitors are exactly 4 KB; 85-3 requires 8 KB. Only 85-1
+has a built-in fallback. 85-2A/3 support AllRAM and RAM writes beneath ROM;
+85-3 uses its own video colour mode. The PMD runtime **Model** item stages
+a model change until **Uložit změny**, which resets on the emulation core.
+See the [shared PMD instructions](../../README.md) for
+the model table, BASIC startup, cassette loading and host regression checks.
+
+User hardware tests confirm corrected tape loading on 85-2/2A/3, including
+VLAK on 85-3 in compatibility mode for older hardware. The timed DSR path
+provides real cassette-speed playback; 85-1 keeps its faster byte-loading
+path. The 85-2A/85-3 support milestone is complete and accepted.
+
 The shared file browser keeps Pico-sized defaults of 64 bytes per filename,
 80 bytes per path and 64 entries. This build raises those limits to 256-byte
 names, 320-byte paths and 512 entries. Menu rows are still shortened to the
@@ -82,8 +97,9 @@ keeps that value in a watchdog register instead.
 ## Hardware
 
 The [HAT pin-assignment document](../../docs/raspi-hat-pins.md) lists all
-40 header pins, the tested VGA wiring, boot-time video selector and proposed
-joystick/audio/I2C assignments, including reserved and spare GPIOs.
+40 header pins, the tested VGA wiring, boot-time video selector, single-fire
+joystick connector and proposed audio/I2C assignments, including reserved
+and spare GPIOs.
 
 - Raspberry Pi 3B+
 - HDMI monitor. `config.txt` pins the output to 800×600 @ 60 Hz, which is
@@ -94,6 +110,35 @@ joystick/audio/I2C assignments, including reserved and spare GPIOs.
 
 As on picoM8, Scroll Lock opens the menu. A single confirmed machine reset is
 available in the common Reset menu; Ondra has its own NMI menu item.
+
+## Atari/C64 joystick
+
+The Pi HAT supports one passive single-fire joystick through a male DE9
+connector: pins 1/2/3/4 are up/down/left/right, pin 6 is fire and pin 8 is
+ground. They connect to BCM GPIO6/7/8/9/16 and GND respectively. Pins 5, 7
+and 9 stay disconnected; no controller power is supplied. See the
+[HAT wiring table](../../docs/raspi-hat-pins.md#joystick) for physical Pi header
+positions. All five inputs use internal 3.3 V pull-ups and contacts to ground.
+GPIO20 stays reserved for future fire 2.
+
+SORD M5 combines the connector with its existing keypad/left-Alt joystick
+controls. MSX1 exposes it as joystick 1 through its PSG, with joystick 2
+disconnected and the second fire button unpressed. Ondra and PMD 85 continue
+using keyboard controls. Independent second fire, powered autofire and other
+controller types are deferred. Use Atari/C64 wiring on the HAT even when
+running MSX1; the emulated machine does not change the physical pinout.
+
+Rebuild with `pio run -t raspi_selector_sdcard` (or either standalone SD-card
+target) and copy the updated boot files. For the first hardware check, append
+`joysticktest=1` to the existing single line in `cmdline.txt`. The diagnostic
+shows each contact and its DE9/GPIO numbers; neutral must show no presses.
+Check each direction, diagonals, fire, and fire held with a direction. Enter
+continues to machine selection. Remove the option for normal boot. If
+`videotest=1` is also present, the video test runs first and each test waits
+for Enter separately. Repeat on HDMI and VGA, then test a joystick-controlled
+game on SORD M5 and MSX1. Physical joystick operation is not yet verified.
+
+Host regression checks: `make -C tools/host test-joystick test-keyboard-hotkeys`.
 
 ## RGB222 VGA on Pi 3B+
 

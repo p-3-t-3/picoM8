@@ -57,6 +57,9 @@ počítač naběhl bez karty, a kdykoliv ho přebije soubor ze SD. V runtime men
 | MSX1 | „BIOS" | `/msx1/roms` | `bios.rom` | přesně 32 kB |
 | SORD M5 | „Monitor ROM" | `/sordm5/roms` | `monitor.rom` | přesně 8 kB |
 | PMD 85-1 | „Monitor" | `/pmd85/roms` | `monit1.rom` | přesně 4 kB |
+| PMD 85-2 | Monitor | `/pmd85/roms` | `monit2.rom` | exactly 4 KB |
+| PMD 85-2A | Monitor | `/pmd85/roms` | `monit2A.rom` | exactly 4 KB |
+| PMD 85-3 | Monitor | `/pmd85/roms` | `monit3.rom` | exactly 8 KB |
 | Ondra SPO-186 | „EPROM" | `/ondra/roms` | první profil | dvojice 2–8 kB |
 
 MSX1 and SORD M5 select their system ROM before selecting a cartridge at
@@ -89,7 +92,10 @@ hardware:
   přihrádka) a čte je přes XIP. `machine_ram` je u něj proto celých 64 kB
   RAM i pod ROM — bez toho by nešel udělat přepínač RAM/ROM, který stroj
   s rozšířením umí;
-- PMD 85 má monitor ve **vlastním 4kB bufferu** v RAM;
+- PMD 85 SD monitors own a **4/8 KB heap image**; the built-in 85-1 monitor
+  remains in flash. The four models share `/pmd85/roms` and `/pmd85/modules`,
+  with `basic1.rmm`, `basic2.rmm`, `basic2A.rmm` and `basic3.rmm` as their
+  matching default modules. Only 85-1 has a built-in fallback;
 - Ondra má dvojici EPROM ve **přihrádce cartridge**.
 
 Výměna systémové ROM obnoví stav po zapnutí, stejně jako výměna ROM
