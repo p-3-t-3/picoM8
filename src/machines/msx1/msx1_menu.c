@@ -20,13 +20,13 @@ enum {
 #define IMAGE_X 32
 #define IMAGE_Y 32
 
-static int zoom_3x = 1;
+static int zoom_full = 1;
 
 static void apply_zoom(void) {
-    if (zoom_3x)
-        vga_set_window(IMAGE_X, IMAGE_Y, VDP_WIDTH, VDP_HEIGHT, 3);
+    if (zoom_full)
+        vga_set_window(IMAGE_X, IMAGE_Y, VDP_WIDTH, VDP_HEIGHT, VGA_ZOOM_SCALE);
     else
-        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, 2);
+        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
 }
 
 static const boot_media_t bios_media = {
@@ -105,7 +105,7 @@ static const char *detail_mapper(void) {
 static const char *detail_bios(void) { return msx1_bios_detail(); }
 
 static const char *detail_zoom(void) {
-    return zoom_3x ? "3x (celá obrazovka)" : "2x (s okrajem)";
+    return zoom_full ? "4x (celá obrazovka)" : "3x (s okrajem)";
 }
 
 static const machine_menu_item_t items[] = {
@@ -135,7 +135,7 @@ static machine_menu_result_t menu_select(int index) {
         return MACHINE_MENU_RESUME;
     }
     if (index == ITEM_ZOOM) {
-        zoom_3x = !zoom_3x;
+        zoom_full = !zoom_full;
         apply_zoom();
         return MACHINE_MENU_STAY;
     }

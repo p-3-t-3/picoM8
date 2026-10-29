@@ -24,6 +24,7 @@ enum {
 };
 
 static alarm_pool_t *_alarm_pool = NULL;
+static bool alarm_pool_owned;
 static repeating_timer_t sof_rt;
 // The sof_count may be incremented and then read on different cores.
 static volatile uint32_t sof_count = 0;
@@ -97,11 +98,28 @@ usb_device_t *pio_usb_host_init(const pio_usb_configuration_t *c) {
     _alarm_pool = c->alarm_pool;
     if (!_alarm_pool) {
       _alarm_pool = alarm_pool_create(2, 1);
+      alarm_pool_owned = true;
     }
   }
   start_timer(_alarm_pool);
 
   return &pio_usb_device[0];
+}
+
+extern void picom8_pio_usb_bus_deinit(pio_port_t *pp, root_port_t *root);
+
+void picom8_pio_usb_host_deinit(void) {
+  // This runs on the same core as the alarm callback. Cancellation prevents
+  // any new frame from using the PIO/DMA state while it is released.
+  if (timer_active && _alarm_pool) stop_timer();
+  timer_active = false;
+  if (alarm_pool_owned) alarm_pool_destroy(_alarm_pool);
+  _alarm_pool = NULL;
+  alarm_pool_owned = false;
+  picom8_pio_usb_bus_deinit(PIO_USB_PIO_PORT(0), PIO_USB_ROOT_PORT(0));
+  sof_count = 0;
+  cancel_timer_flag = false;
+  start_timer_flag = false;
 }
 
 void pio_usb_host_stop(void) {

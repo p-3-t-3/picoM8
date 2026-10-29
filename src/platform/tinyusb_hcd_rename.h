@@ -1,0 +1,21 @@
+// Only the driver entry points are renamed. Both drivers post events to
+// the same TinyUSB stack, which owns one active root port at a time.
+#define PICOM8_HCD_JOIN_(a, b) a##b
+#define PICOM8_HCD_JOIN(a, b) PICOM8_HCD_JOIN_(a, b)
+#define PICOM8_HCD_NAME(name) PICOM8_HCD_JOIN(PICOM8_HCD_PREFIX, name)
+#define hcd_configure PICOM8_HCD_NAME(hcd_configure)
+#define hcd_init PICOM8_HCD_NAME(hcd_init)
+#define hcd_deinit PICOM8_HCD_NAME(hcd_deinit)
+#define hcd_port_reset PICOM8_HCD_NAME(hcd_port_reset)
+#define hcd_port_reset_end PICOM8_HCD_NAME(hcd_port_reset_end)
+#define hcd_port_connect_status PICOM8_HCD_NAME(hcd_port_connect_status)
+#define hcd_port_speed_get PICOM8_HCD_NAME(hcd_port_speed_get)
+#define hcd_device_close PICOM8_HCD_NAME(hcd_device_close)
+#define hcd_frame_number PICOM8_HCD_NAME(hcd_frame_number)
+#define hcd_int_enable PICOM8_HCD_NAME(hcd_int_enable)
+#define hcd_int_disable PICOM8_HCD_NAME(hcd_int_disable)
+#define hcd_edpt_open PICOM8_HCD_NAME(hcd_edpt_open)
+#define hcd_edpt_xfer PICOM8_HCD_NAME(hcd_edpt_xfer)
+#define hcd_edpt_abort_xfer PICOM8_HCD_NAME(hcd_edpt_abort_xfer)
+#define hcd_setup_send PICOM8_HCD_NAME(hcd_setup_send)
+#define hcd_edpt_clear_stall PICOM8_HCD_NAME(hcd_edpt_clear_stall)

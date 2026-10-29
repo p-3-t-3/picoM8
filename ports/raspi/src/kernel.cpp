@@ -42,9 +42,6 @@ extern "C" {
 
 #include <fatfs/ff.h>
 
-#define VGA_OUT_W 800
-#define VGA_OUT_H 600
-
 // Last selected machine, one ASCII digit. picoM8 keeps it in a watchdog
 // scratch register; the Pi has nothing that survives a reboot except the
 // card.
@@ -242,7 +239,8 @@ CKernel::CKernel(void)
       m_Logger(m_Options.GetLogLevel(), &m_Timer),
       m_USBHCI(&m_Interrupt, &m_Timer, TRUE),
       m_EMMC(&m_Interrupt, &m_Timer, &m_ActLED),
-      m_FrameBuffer(VGA_OUT_W, VGA_OUT_H, 8, VGA_OUT_W, 2 * VGA_OUT_H),
+      m_FrameBuffer(RASPIM8_DISPLAY_W, RASPIM8_DISPLAY_H, 8,
+                    RASPIM8_DISPLAY_W, 2 * RASPIM8_DISPLAY_H),
       m_Sound(&m_Interrupt),
       m_Cores(CMemorySystem::Get()) {
     m_ActLED.Blink(3);      // alive
@@ -350,7 +348,7 @@ TShutdownMode CKernel::Run(void) {
     menu_boot_logo();
     for (;;) {
         vga_menu_view(1);
-        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, 2);
+        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
         int index = menu_select_machine(last_machine_index());
         remember_machine_index(index);
         M = machine_list[index];

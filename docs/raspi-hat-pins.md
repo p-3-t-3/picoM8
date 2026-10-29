@@ -11,6 +11,8 @@ pin 32; header pin 12 is GPIO18.
 
 - **Tested:** RGB222 VGA with separate H/V sync; confirmed on Pi 3B+ with
   the diagnostic pattern and all four emulators.
+- **Tested:** XGA 1024x768 output and scanlines on both Pi HDMI and RGB222
+  VGA, confirmed by user hardware testing to match Pico's scanlines.
 - **Tested:** GPIO24 boot-time HDMI/VGA selection with both kernels on one
   SD card; GND selects HDMI and 3.3 V selects RGB222 VGA on Pi 3B+.
 - **Implemented, hardware validation pending:** five active-low inputs for

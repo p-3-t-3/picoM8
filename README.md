@@ -35,7 +35,7 @@ naposledy vybraný stroj zůstává předvolený.
   MSX BIOS se šířit nesmí, takže kdo má vlastní stroj, položí si jeho BIOS
   na kartu do `/msx1/roms/bios.rom` — viz `docs/roms.md`;
 - 8255 PPI, Z80 CTC, TMS9918A a AY-3-8910 jako samostatné periferie;
-- SVGA výstup a USB HID klávesnice,
+- Pico XGA 1024x768 output and USB HID keyboard,
   RGB222 i RGB332 zapojení podle desky;
 - PWM zvuk (GP7, u desky s CSYNC GP9): vestavěný tón Ondry, cassette OUT,
   Melodik/SN76489 a dvoutónový PMD 85 beeper; AY-3-8910 pro MSX1 (tři
@@ -107,13 +107,60 @@ Zapojení obrazu, zvuku i klávesnice je věc desky a vybírá se prostředím.
 | --- | --- | --- | --- | --- |
 | `picom8` | RGB222 na GP0–5 | kombinovaný GP6 (VGA 13) | PWM GP7 | PIO-USB GP14/15 |
 | `picom8_usb_native` | totéž | totéž | totéž | microUSB Pica |
+| `picom8_usb_auto` | totéž | totéž | totéž | native USB first, then PIO-USB GP14/15 |
 | `picom8_rgb332` | RGB332: B GP0–1, G GP2–4, R GP5–7 | CSYNC GP8 | PWM GP9 | matice na desce |
 | `picom8_rgb332_usb` | totéž | totéž | totéž | PIO-USB GP14/15 |
+
+The testing build `picom8_usb_auto` probes each port for up to four seconds,
+starting with native USB. It selects a port only after a supported USB HID
+boot keyboard enumerates; no keypress is needed. A status screen appears
+before the logo with both results, the active port, remaining time and USB
+enumeration state. The selected result stays visible for one second.
+Without a keyboard, detection keeps alternating ports and waits before
+booting. After unplugging a selected keyboard, probing resumes in the
+background, so it can be moved between ports. A mounted keyboard keeps its
+port selected; only one controller runs at a time. Hubs and non-boot HID
+keyboards retain the existing limitations. Existing wiring and keyboard
+power requirements are unchanged. The two fixed-port builds remain available.
+
+Build with `pio run -e picom8_usb_auto`; flash
+`.pio/build/picom8_usb_auto/firmware.uf2`. On hardware, verify native-only,
+GPIO-only, both connected (native wins at startup), no keyboard followed by
+late connection, and moving the keyboard between ports. Check the status
+screen and logo sequence, menu keys, video stability and emulator input
+after several retries. The probe timeout can be tuned with
+`PICOM8_USB_PROBE_MS` in the auto keyboard profile.
 
 RGB222 používá dvoubitové kanály. Deska RGB332 má osmibitový rezistorový
 DAC se třemi bity pro červenou a zelenou, dvěma pro modrou a jedním
 pinem pro sync. Palety strojů jsou na profilu nezávislé — píšou se
-ve 24 bitech přes `VGA_RGB()` a kvantizaci řeší `src/platform/vga_color.h`. Když monitor kombinovaný sync nechytí, zkus v profilu `PICOM8_VGA_SYNC_INVERT=1` — na 800x600 je sync podle normy aktivní v jedničce, ale deska s CSYNC je odzkoušená na aktivní nule.
+ve 24 bitech přes `VGA_RGB()` a kvantizaci řeší `src/platform/vga_color.h`.
+Pico's 1024x768 mode uses negative sync by default. If a board requires
+inverted composite sync, set `PICOM8_VGA_SYNC_INVERT=1` in its profile.
+
+Pico video uses progressive 1024x768 near 60 Hz with
+[VESA DMT 0x10 timings](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/drm_edid.c):
+65 MHz nominal pixel clock, 1344 clocks per line and 806 lines per frame.
+At the existing 240 MHz system clock, the shared PIO divider gives a
+calculated 65.015873 MHz pixel clock and 60.0185 Hz refresh. USB PIO keeps
+its existing system clock and resources. The framebuffer remains 320x256.
+The full machine/menu view is 3x (960x768, with 32-pixel side margins).
+MSX1 and SORD M5 can switch between that bordered view and 4x zoom, which
+fills 1024x768 with their 256x192 active picture. Pi HDMI and RGB222 VGA
+use the same XGA resolution and 3x/4x views, configured through firmware
+DMT mode 16 and a double-buffered 8-bit GPU framebuffer.
+
+The PIO source and its generated header are `src/platform/vga.pio` and
+`vga.pio.h`. Regenerate the header with the installed Pico `pioasm` tool
+after changing the source. `make -C tools/host test-scanlines` checks the
+assembled sync/pixel cycles, centering, porches, integer scaling and menus.
+It also runs the real RGB register-loading sequence against an autopull/FIFO
+model and checks complete pixel lines, including setup after restarting.
+User hardware testing confirms XGA output and scanlines on Pico and on
+both Pi HDMI and RGB222 VGA outputs, with matching scanline appearance.
+When checking another board, verify 1024x768 near 60 Hz, all
+four picture edges remain visible, both zoom modes and scanlines work,
+and keyboard/audio/tape remain stable while running each machine.
 
 Deska s CSYNC odpovídá cíli `PICOMPUTER` + `USE_VGA` projektu
 [MCUME](https://github.com/Jean-MarcHarvengt/MCUME), odkud je přebrané
@@ -208,6 +255,14 @@ Pause/Break and Print Screen map to MSX STOP. Scroll Lock is
 consumed until release, while Esc remains the menu's back/close key.
 Reset restores the machine's CPU/peripheral state; boot and firmware
 replacement retain their separate power-on memory initialization.
+
+Pico and Pi builds offer `Scanlines: Off/On` in the Scroll Lock menu of Ondra,
+PMD 85, MSX1 and SORD M5. Select the row with Enter, then Esc to resume.
+The effect blanks the last repeated output line of each source row:
+the third copy at 3x, or the fourth at 4x. Every source row remains visible,
+and image geometry and timing stay the same. Menus and the boot logo
+remain unfiltered. Scanlines default to Off and survive an emulated
+machine reset, but restarting/power cycling the device restores Off.
 
 Bity 6-7 každého bajtu videoRAM PMD 85 jsou barevný atribut šestice
 pixelů. Položka „Obraz“ v menu přepíná, jak se atribut zobrazí — stejně

@@ -18,6 +18,65 @@ OBJS := host_main.c \
 
 all: picoM8host menushot
 
+vga_line_map_test: vga_line_map_test.c $(SRC)/platform/vga_line_map.h $(SRC)/platform/vga_timing.h
+	$(CC) $(CFLAGS) -o $@ $<
+
+vga_xga_timing_test: vga_xga_timing_test.c $(SRC)/platform/vga_timing.h $(SRC)/platform/vga.pio.h
+	$(CC) $(CFLAGS) -o $@ $<
+
+vga_rgb_setup_test: vga_rgb_setup_test.c $(SRC)/platform/vga_rgb_setup.h \
+                    $(SRC)/platform/vga_timing.h vga_stubs/hardware/pio.h
+	$(CC) $(CFLAGS) -Ivga_stubs -o $@ $<
+
+menu_scanlines_test: menu_view_test.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c \
+                     $(SRC)/platform/menu.h $(SRC)/platform/vga.h pico/stdlib.h
+	$(CC) $(CFLAGS) -DPICOM8_ENABLE_SCANLINES=1 -o $@ \
+		menu_view_test.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c
+
+test-scanlines: vga_line_map_test menu_scanlines_test vga_xga_timing_test vga_rgb_setup_test
+	./vga_line_map_test
+	./menu_scanlines_test
+	./vga_xga_timing_test
+	./vga_rgb_setup_test
+
+ONDRA_ROM_FLAGS := $(CFLAGS) -I$(SRC) -Iraspi_stubs -I../../ports/raspi/src/compat
+ondra_rom_loader_test.o: $(SRC)/machines/ondra/builtin_roms.cpp ondra_rom_test_alloc.h
+	$(CXX) $(ONDRA_ROM_FLAGS) -std=c++11 -include ondra_rom_test_alloc.h -c -o $@ $<
+
+ondra_rom_a_test.o: $(SRC)/machines/ondra/rom_tesla_v5_a.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+ondra_rom_b_test.o: $(SRC)/machines/ondra/rom_tesla_v5_b.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+ondra_rom_test: ondra_rom_test.cpp ondra_rom_loader_test.o ondra_rom_a_test.o ondra_rom_b_test.o \
+                $(SRC)/platform/sd_files.cpp ../../ports/raspi/src/circle_flash.cpp
+	$(CXX) $(ONDRA_ROM_FLAGS) -std=c++11 -o $@ ondra_rom_test.cpp \
+		ondra_rom_loader_test.o $(SRC)/platform/sd_files.cpp \
+		../../ports/raspi/src/circle_flash.cpp \
+		ondra_rom_a_test.o ondra_rom_b_test.o
+
+test-ondra-roms: ondra_rom_test
+	./ondra_rom_test
+
+USB_AUTO_FLAGS := -DPICOM8_KEYBOARD_AUTO_USB=1 -DPICOM8_ENABLE_USB_HOST=1 \
+                  -DPICOM8_KEYBOARD_PIO_USB=1 -DPICOM8_USB_HID_ABORT_MS=100
+USB_AUTO_SRCS := usb_keyboard_auto_test.cpp $(SRC)/platform/usb_keyboard_host.cpp \
+                 $(SRC)/platform/usb_keyboard_detect_screen.cpp
+USB_AUTO_STUBS := $(shell find usb_stubs -type f)
+
+usb_auto_hcd_test.o: $(SRC)/platform/tinyusb_host_auto_hcd.c $(USB_AUTO_STUBS)
+	$(CC) $(CFLAGS) $(USB_AUTO_FLAGS) -Iusb_stubs -c -o $@ $<
+
+usb_keyboard_auto_test: $(USB_AUTO_SRCS) usb_auto_hcd_test.o $(USB_AUTO_STUBS) \
+                        $(SRC)/platform/usb_keyboard_host.h \
+                        $(SRC)/platform/usb_keyboard_detect_screen.h
+	$(CXX) $(CFLAGS) $(USB_AUTO_FLAGS) -std=c++11 -Iusb_stubs \
+		-o $@ $(USB_AUTO_SRCS) usb_auto_hcd_test.o
+
+test-usb-auto: usb_keyboard_auto_test
+	./usb_keyboard_auto_test
+
 # Full HDMI colour mapping through the actual shared VDP renderer.
 vdp_palette_test: vdp_palette_test.c $(SRC)/devices/tms9918.c \
                   $(SRC)/devices/tms9918_video.c $(SRC)/core/video.c \
@@ -35,7 +94,7 @@ hdmi_border_test: hdmi_border_test.cpp ../../ports/raspi/src/circle_vga.cpp \
                   ../../ports/raspi/src/circle_vga.h $(SRC)/core/video.h \
                   $(SRC)/devices/tms9918_hdmi_palette.h $(SRC)/platform/vga.h \
                   raspi_stubs/circle/bcmframebuffer.h raspi_stubs/circle/util.h
-	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=8 \
+	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=8 -DPICOM8_ENABLE_SCANLINES=1 \
 		-Iraspi_stubs -I$(SRC) -o $@ hdmi_border_test.cpp \
 		../../ports/raspi/src/circle_vga.cpp
 
@@ -50,12 +109,19 @@ rgb222_vga_test: rgb222_vga_test.cpp rgb222_vdp_test.o \
                  ../../ports/raspi/src/circle_vga.cpp ../../ports/raspi/src/circle_vga.h \
                  raspi_stubs/circle/bcmframebuffer.h raspi_stubs/circle/util.h \
                  $(SRC)/platform/vga.h $(SRC)/platform/vga_color.h
-	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=6 \
+	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=6 -DPICOM8_ENABLE_SCANLINES=1 \
 		-Iraspi_stubs -I$(SRC) -o $@ rgb222_vga_test.cpp \
 		../../ports/raspi/src/circle_vga.cpp rgb222_vdp_test.o
 
-test-rgb222-vga: rgb222_vga_test
+rgb222_scanlines_test: hdmi_border_test.cpp ../../ports/raspi/src/circle_vga.cpp \
+                       ../../ports/raspi/src/circle_vga.h $(SRC)/platform/vga.h \
+                       raspi_stubs/circle/bcmframebuffer.h raspi_stubs/circle/util.h
+	$(CXX) $(CFLAGS) -std=c++11 -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=6 -DPICOM8_ENABLE_SCANLINES=1 \
+		-Iraspi_stubs -I$(SRC) -o $@ hdmi_border_test.cpp ../../ports/raspi/src/circle_vga.cpp
+
+test-rgb222-vga: rgb222_vga_test rgb222_scanlines_test
 	./rgb222_vga_test
+	./rgb222_scanlines_test
 
 boot_media_test: boot_media_test.c $(SRC)/platform/boot_media.c \
                  $(SRC)/platform/boot_media.h $(SRC)/platform/menu.h $(SRC)/platform/sd_files.h
@@ -160,6 +226,12 @@ docs-img: menushot
 	mv machines.png ../../docs/img/picom8_vyber_pocitace.png
 
 clean:
+	rm -f rgb222_scanlines_test
+	rm -f vga_line_map_test menu_scanlines_test vga_xga_timing_test vga_rgb_setup_test
+	rm -f ondra_rom_test ondra_rom_loader_test.o ondra_rom_a_test.o ondra_rom_b_test.o
+	rm -f usb_keyboard_auto_test usb_auto_hcd_test.o
 	rm -f picoM8host menushot vdp_palette_test hdmi_border_test rgb222_vga_test rgb222_vdp_test.o boot_media_test keyboard_hotkey_test joystick_input_test joystick_gpio_test pmd85_model_test .pmd85-test/*.o menu_action_test menu_view_test *.pgm *.ppm *.png
 
-.PHONY: all clean docs-img test-vdp-palette test-hdmi-border test-rgb222-vga test-boot-media test-keyboard-hotkeys test-joystick test-pmd85 test-menu-actions test-menu-view
+.PHONY: all clean docs-img test-vdp-palette test-hdmi-border test-rgb222-vga test-boot-media test-keyboard-hotkeys test-joystick test-pmd85 test-menu-actions test-menu-view test-usb-auto
+.PHONY: test-ondra-roms
+.PHONY: test-scanlines

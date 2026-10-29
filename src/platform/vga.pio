@@ -1,169 +1,79 @@
-; =====================================================================
-; SVGA 800x600 @ 60 Hz — scanline generátor pro RP2040 / RP2350
-; ---------------------------------------------------------------------
-; pixel clock   : 40.000 MHz
-; hsync/vsync   : 37.879 kHz / 60.317 Hz
-;
-; hsync SM : clkdiv sysclk/40MHz -> 1 instrukce = 1 SVGA pixel
-; vsync SM : clkdiv sysclk/40MHz -> počítá řádky přes IRQ 0 od hsync
-;            v composite režimu přidává VSYNC na stejný pin jako hsync
-; rgb   SM : clkdiv sysclk/80MHz -> 1 instrukce = 1/2 SVGA pixelu
-;                         (framebuffer 320 px -> 640 px na obrazovce)
-;
-; IRQ 0 : hsync -> vsync   "uplynul jeden řádek" (začátek back porch)
-; IRQ 1 : vsync -> rgb     "tento řádek je aktivní, vykresli ho"
-; IRQ 2 : vsync -> C       "začíná vertikální sync"
-;
-; Všechny tři programy MUSÍ být v jednom PIO bloku (IRQ flagy se mezi
-; PIO0/PIO1 nepřenášejí). hsync 7 + vsync 11 + rgb 9 = 27 z 32. RGB
-; programů je v tomhle souboru víc (zvětšení 2x/3x, 6 nebo 8 bitů
-; barvy podle desky), ale do PIO se vždy nahraje právě jeden.
-;
-; Registry x/y a OSR se přednabíjejí z C strany přes pio_sm_exec()
-; (ušetří to instrukce pull v programech).
-; =====================================================================
+; XGA 1024x768 progressive, VESA DMT 0x10, nominal 65 MHz / 60 Hz.
+; All SMs run at the pixel clock. HS: 1024+24+136+160 = 1344 clocks.
+; VS: 768+3+6+29 = 806 lines. Both sync signals are active low.
+; PIO0 holds HS (7), VS (14), and one RGB program (9 or 8): <= 30 slots.
+; IRQ0 marks horizontal back porch; IRQ1 starts an active RGB line;
+; IRQ2 marks vertical sync for flash-write resume. PIO1 remains available
+; to USB. The framebuffer stays 320x256; DMA repeats rows using line_map.
 
-; ---------------------------------------------------------------------
-; HSYNC — perioda 1056 px: 840 low (800 aktivní + 40 FP),
-;         128 high (sync, pozitivní polarita), 88 low (back porch)
-; C strana přednabije OSR = 838
-; ---------------------------------------------------------------------
 .program hsync
 .side_set 1
-; Pozn.: se side-set bitem je max delay [15], proto smyčky.
 .wrap_target
-    mov x, osr          side 0          ; 1     \ 840 taktů low
-activefp:                               ;        | (800 aktivních
-    jmp x-- activefp    side 0          ; 839   /  + 40 front porch)
-    set x, 14           side 1 [7]      ; 8     \ 128 taktů sync high
-syncloop:                               ;        | (8 + 15 x 8)
-    jmp x-- syncloop    side 1 [7]      ; 120   /
-    irq 0               side 0 [1]      ; 2     \ 88 taktů back porch
-    set x, 16           side 0          ; 1      | IRQ0 = jeho začátek
-bploop:                                 ;        | (2 + 1 + 17 x 5)
-    jmp x-- bploop      side 0 [4]      ; 85    /
-.wrap                                   ; ----- celkem 1056 taktů = 1056 px
+    mov x, osr          side 1          ; OSR = 1046: 1+1047 = 1048 clocks
+activefp:
+    jmp x-- activefp    side 1
+    set x, 15           side 0 [7]      ; 8 + 16*8 = 136 sync clocks
+syncloop:
+    jmp x-- syncloop    side 0 [7]
+    irq 0               side 1 [3]      ; 4 + 1 + 31*5 = 160 back porch
+    set x, 30           side 1
+backporch:
+    jmp x-- backporch   side 1 [4]
+.wrap
 
-; ---------------------------------------------------------------------
-; VSYNC — snímek 628 řádků: 600 aktivních, 1 FP, 4 sync high, 23 BP
-; C strana přednabije OSR = 599
-; ---------------------------------------------------------------------
 .program vsync
 .side_set 1 opt
 .wrap_target
-    mov x, osr
+    mov x, osr                         ; OSR = 767
 activelines:
-    wait 1 irq 0                        ; tik řádku od hsync
-    irq 1                               ; RGB: aktivní řádek
-    jmp x-- activelines                 ; 600 aktivních řádků
-    wait 1 irq 0                        ; 1 řádek front porch
-    irq 2               side 1          ; značka VSYNC pro vga_resume()
-    set y, 3            side 1
+    wait 1 irq 0
+    irq 1
+    jmp x-- activelines
+    set y, 3
+frontporch:
+    wait 1 irq 0
+    jmp y-- frontporch                 ; 4 waits: IRQ0 precedes visible pixels
+    irq 2               side 0
+    set y, 5            side 0
 synclines:
-    wait 1 irq 0        side 1
-    jmp y-- synclines   side 1          ; 4 řádky sync high
-    set y, 22           side 0
+    wait 1 irq 0        side 0
+    jmp y-- synclines   side 0          ; 6 sync lines
+    set y, 27           side 1
 backporch:
     wait 1 irq 0
-    jmp y-- backporch                   ; 23 řádků back porch
-.wrap                                   ; ----- celkem 628 řádků
+    jmp y-- backporch                   ; 28 waits + next active wait = 29 BP
+.wrap
 
-; ---------------------------------------------------------------------
-; RGB — výstup pixelů, 6 bitů barvy (GPIO0..5), horizontální zdvojení
-; C strana přednabije y = 319 (pixelů framebufferu na řádek - 1)
-; Formát bajtu: bity [5:4]=R, [3:2]=G, [1:0]=B  (bit0 -> GPIO0)
-; Autopull 32 bitů, shift right -> 4 pixely na slovo, DMA plní FIFO.
-; ---------------------------------------------------------------------
-; RGB běží na 80 MHz, tedy 2 instrukce na jeden 40MHz SVGA pixel.
-; Po IRQ1 se čeká celý back porch a ještě levý okraj. Cíl je začít kreslit
-; na x=80: 88 px BP + 80 px okraj - ~1,5 px IRQ latence = 166,5 px,
-; tj. 333 RGB instrukcí:
-;   1 (set) + 15 x 20 (černá smyčka) + 32 (mov x,y [31]) = 333
-;
-; Smyčka černou POKAŽDÉ ZAPÍŠE na piny (mov pins, null), místo aby jen
-; čekala. Elektricky je to totéž — piny drží 0 V z předchozího "mov pins,
-; null" i během prostého zpoždění — ale takhle je z programu vidět, že se
-; oblast opravdu kreslí, a odpadá pochybnost, jestli monitor nečeká na
-; první "skutečný" pixel.
-; ---------------------------------------------------------------------
+; RGB222. C preloads ISR = black-loop count - 1 and Y = source width - 1.
+; Fine delay at instruction 5 and pixel delay at instruction 6 are patched
+; while stopped: scale 3 uses OUT [0], scale 4 uses OUT [1].
+; Every byte consumes 6 colour bits and 2 padding bits; 4 pixels/DMA word.
 .program rgb
 .wrap_target
-    mov pins, null                      ; černá mimo aktivní oblast
-    wait 1 irq 1                        ; čekej na aktivní řádek
-    set x, 14
+    mov pins, null
+    wait 1 irq 1
+    mov x, isr
 blackleft:
-    mov pins, null [18]                 ; 19 taktů \ černý pixel se opravdu
-    jmp x-- blackleft                   ; 1 takt   / zapíše, 20 taktů = 10 px
-    mov x, y [31]                       ; x = 319; [31] dorovnává start
-pixel:
-    out pins, 6 [1]                     ; 2 takty  \ barva drží přes padding
-    out null, 2                         ; 1 takt    | a jmp
-    jmp x-- pixel                       ; 1 takt   / 4 takty = 2 px
-.wrap                                   ; 320 x 4 = 1280 taktů = 640 px
-
-; ---------------------------------------------------------------------
-; RGB 3x — pro stroje s obrazem 256x192 (TMS9918A). Každý pixel drží
-; 6 RGB taktů = 3 SVGA pixely, takže 256 px zabere 768 z 800 px řádku
-; a 192 řádků (trojených v line_map) 576 z 600. Obraz tak vyplní skoro
-; celou obrazovku místo 512x384 při dvojnásobném zvětšení.
-;
-; C strana přednabije y = počet pixelů výřezu - 1 (255).
-; Start kreslení na x=16: 88 px back porch + 16 px okraj - ~1,5 px
-; latence IRQ = 102,5 px, tj. 205 RGB taktů:
-;   1 (set) + 9 x 20 (černá smyčka) + 24 (mov x,y [23]) = 205
-; ---------------------------------------------------------------------
-.program rgb3x
-.wrap_target
-    mov pins, null                      ; černá mimo aktivní oblast
-    wait 1 irq 1                        ; čekej na aktivní řádek
-    set x, 8
-blackleft:
-    mov pins, null [18]                 ; 20 taktů = 10 px
+    mov pins, null [18]
     jmp x-- blackleft
-    mov x, y [23]                       ; x = 255; [23] dorovnává start
+    mov x, y
 pixel:
-    out pins, 6 [3]                     ; 4 takty \ barva drží 3 px
-    out null, 2                         ; 1 takt   |
-    jmp x-- pixel                       ; 1 takt  / 6 taktů = 3 px
-.wrap                                   ; 256 x 6 = 1536 taktů = 768 px
+    out pins, 6
+    out null, 2
+    jmp x-- pixel
+.wrap
 
-; ---------------------------------------------------------------------
-; RGB 8bit — deska s RGB332 na GP0..7 (B0,B1, G0..G2, R0..R2) a CSYNC
-; na GP8. Celý bajt jde na piny, takže padding "out null, 2" odpadá a
-; jeho takt si vezme delay u "out pins". Počet taktů na pixel i celková
-; délka programu před kreslením zůstávají shodné s 6bitovou verzí, takže
-; platí stejné zarovnání startu i šířka aktivní oblasti.
-;
-; C strana přednabije y = 319 (pixelů framebufferu na řádek - 1).
-; ---------------------------------------------------------------------
+; RGB332 has no padding instruction; its OUT delay is scale - 2.
 .program rgb8
 .wrap_target
-    mov pins, null                      ; černá mimo aktivní oblast
-    wait 1 irq 1                        ; čekej na aktivní řádek
-    set x, 14
+    mov pins, null
+    wait 1 irq 1
+    mov x, isr
 blackleft:
-    mov pins, null [18]                 ; 20 taktů = 10 px
+    mov pins, null [18]
     jmp x-- blackleft
-    mov x, y [31]                       ; x = 319; [31] dorovnává start
+    mov x, y
 pixel:
-    out pins, 8 [2]                     ; 3 takty \
-    jmp x-- pixel                       ; 1 takt  / 4 takty = 2 px
-.wrap                                   ; 320 x 4 = 1280 taktů = 640 px
-
-; ---------------------------------------------------------------------
-; RGB 8bit, zvětšení 3x — 8bitová obdoba rgb3x pro stroje 256x192.
-; C strana přednabije y = počet pixelů výřezu - 1 (255).
-; ---------------------------------------------------------------------
-.program rgb8_3x
-.wrap_target
-    mov pins, null                      ; černá mimo aktivní oblast
-    wait 1 irq 1                        ; čekej na aktivní řádek
-    set x, 8
-blackleft:
-    mov pins, null [18]                 ; 20 taktů = 10 px
-    jmp x-- blackleft
-    mov x, y [23]                       ; x = 255; [23] dorovnává start
-pixel:
-    out pins, 8 [4]                     ; 5 taktů \
-    jmp x-- pixel                       ; 1 takt  / 6 taktů = 3 px
-.wrap                                   ; 256 x 6 = 1536 taktů = 768 px
+    out pins, 8 [1]
+    jmp x-- pixel
+.wrap

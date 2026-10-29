@@ -4,7 +4,10 @@
 
 #include <circle/bcmframebuffer.h>
 
-// Sets the profile's palette and initialises the 800x600x8, double-buffered
+#define RASPIM8_DISPLAY_W 1024u
+#define RASPIM8_DISPLAY_H 768u
+
+// Sets the profile's palette and initialises the 1024x768x8, double-buffered
 // frame buffer. Core 0, before the scanout core starts.
 bool raspim8_vga_attach(CBcmFrameBuffer *frame_buffer);
 

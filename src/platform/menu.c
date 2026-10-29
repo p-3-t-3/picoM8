@@ -496,6 +496,11 @@ void menu_message(const char *headline, const char *detail) {
 // ---------------------------------------------------------------------
 static const char *detail_reset(void) { return "reset stroje"; }
 static const char *detail_restart(void) { return "výběr počítače"; }
+#if PICOM8_ENABLE_SCANLINES
+static const char *detail_scanlines(void) {
+    return vga_get_scanlines() ? "On" : "Off";
+}
+#endif
 
 static void confirm_reset_row(int index, char *line, size_t line_size,
                               void *ctx) {
@@ -532,9 +537,17 @@ static int confirm_restart(void) {
 }
 
 // Společné položky pod položkami stroje.
-enum { COMMON_RESET = 0, COMMON_RESTART };
+enum {
+#if PICOM8_ENABLE_SCANLINES
+    COMMON_SCANLINES,
+#endif
+    COMMON_RESET, COMMON_RESTART
+};
 
 static const machine_menu_item_t common_items[] = {
+#if PICOM8_ENABLE_SCANLINES
+    [COMMON_SCANLINES] = { "Scanlines", detail_scanlines, NULL },
+#endif
     [COMMON_RESET]   = { "Reset", detail_reset, NULL },
     [COMMON_RESTART] = { "Restart picoM8", detail_restart, NULL },
 };
@@ -611,13 +624,19 @@ menu_exit_t menu_run_machine(const machine_iface_t *machine) {
 
         selected = choice;
         if (choice >= main.machine_count) {
+#if PICOM8_ENABLE_SCANLINES
+            if (choice - main.machine_count == COMMON_SCANLINES) {
+                vga_set_scanlines(!vga_get_scanlines());
+                continue;
+            }
+#endif
             if (choice - main.machine_count == COMMON_RESET) {
                 menu_exit_t reset = confirm_reset();
                 if (reset != MENU_EXIT_RESUME) {
                     vga_menu_view(0);
                     return reset;
                 }
-            } else if (confirm_restart()) {
+            } else if (choice - main.machine_count == COMMON_RESTART && confirm_restart()) {
                 return MENU_EXIT_RESTART;
             }
             continue;

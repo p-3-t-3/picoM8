@@ -11,6 +11,14 @@ extern "C" {
 void usb_keyboard_host_init(void);
 void usb_keyboard_host_task(void);
 
+enum {
+    USB_KEYBOARD_PROBE_WAITING,
+    USB_KEYBOARD_PROBE_CHECKING,
+    USB_KEYBOARD_PROBE_TIMEOUT,
+    USB_KEYBOARD_PROBE_FAILED,
+    USB_KEYBOARD_PROBE_READY
+};
+
 typedef struct {
     uint32_t task_count;
     uint32_t mount_count;
@@ -45,6 +53,12 @@ typedef struct {
     uint8_t tuh_enum_state;
     uint8_t dev_addr;
     uint8_t instance;
+    uint8_t auto_detect;
+    uint8_t backend;             // 0 = native USB, 1 = GPIO PIO-USB
+    uint8_t port_connected;
+    uint8_t probe_result[2];
+    uint32_t probe_attempt;
+    uint32_t probe_remaining_ms;
 } usb_keyboard_host_status_t;
 
 void usb_keyboard_host_get_status(usb_keyboard_host_status_t *status);

@@ -2,11 +2,10 @@
 arm_64bit=0
 kernel=kernel8-32.img
 
-# picoM8 draws for SVGA 800x600 @ 60 Hz (320x256 scaled 2x, or a 256x192
-# VDP window scaled 3x), so the HDMI mode is pinned to exactly that.
-# DMT mode 9 = 800x600 @ 60 Hz; practically every monitor takes it.
+# XGA 1024x768 @ 60 Hz: 320x256 scaled 3x, or 256x192 scaled 4x.
+# DMT mode 16 uses a nominal 65 MHz pixel clock and negative H/V sync.
 hdmi_group=2
-hdmi_mode=9
+hdmi_mode=16
 hdmi_force_hotplug=1
 disable_overscan=1
 # Sharp pixels if the display scales the picture after all.
@@ -15,7 +14,7 @@ scaling_kernel=8
 # Sound goes to the 3.5 mm jack (PWM), not HDMI.
 hdmi_drive=1
 
-# The emulator needs little GPU memory; the frame buffer is < 1 MiB.
+# The double-buffered 8-bit display uses 1.5 MiB of GPU memory.
 gpu_mem=64
 
 disable_splash=1

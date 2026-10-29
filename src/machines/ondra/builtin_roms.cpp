@@ -41,8 +41,8 @@ typedef struct {
 
 static ondra_rom_profile_t fallback_profile;
 static ondra_rom_profile_t profiles[SD_ROM_MAX];
-// Tabulka SD profilů má ~8 kB; alokuje se až při prvním skenu, aby ji
-// neplatil stroj, který Ondru vůbec nespustí.
+// Allocate only the profiles actually discovered. Reserving all 64 entries
+// needs about 15 KB, which may not fit beside Ondra's video snapshots.
 static sd_rom_entry_t *sd_roms;
 static int sd_rom_num;
 static int profile_num;
@@ -93,21 +93,28 @@ static sd_rom_entry_t *find_or_add_sd_rom(const char *name) {
             return &sd_roms[i];
     }
     if (sd_rom_num >= SD_ROM_MAX) return NULL;
+    sd_rom_entry_t *grown = (sd_rom_entry_t *)realloc(
+        sd_roms, (size_t)(sd_rom_num + 1) * sizeof *sd_roms);
+    if (!grown) {
+        set_error("Malo RAM pro seznam EPROM");
+        return NULL;
+    }
+    sd_roms = grown;
     sd_rom_entry_t *entry = &sd_roms[sd_rom_num++];
     memset(entry, 0, sizeof *entry);
     sd_copy_name(entry->name, sizeof entry->name, name);
     return entry;
 }
 
-static void add_sd_file(const char *file_name, int len) {
-    if (!valid_rom_size(len)) return;
+static int add_sd_file(const char *file_name, int len) {
+    if (!valid_rom_size(len)) return 1;
 
     char name[SD_ROM_NAME_MAX];
     char side;
-    if (!split_rom_name(file_name, name, sizeof name, &side)) return;
+    if (!split_rom_name(file_name, name, sizeof name, &side)) return 1;
 
     sd_rom_entry_t *entry = find_or_add_sd_rom(name);
-    if (!entry) return;
+    if (!entry) return last_error[0] == '\0';
 
     char path[SD_ROM_PATH_MAX];
     sd_join_path(path, sizeof path, SD_ROM_DIR, file_name);
@@ -121,6 +128,7 @@ static void add_sd_file(const char *file_name, int len) {
         entry->len_a = len;
         entry->has_a = 1;
     }
+    return 1;
 }
 
 static int compare_sd_rom(const void *ap, const void *bp) {
@@ -130,19 +138,13 @@ static int compare_sd_rom(const void *ap, const void *bp) {
 }
 
 static void scan_sd_roms(void) {
+    free(sd_roms);
+    sd_roms = NULL;
     sd_rom_num = 0;
     if (!sd_card_init()) {
         set_error(sd_card_last_error());
         return;
     }
-    if (!sd_roms) {
-        sd_roms = (sd_rom_entry_t *)calloc(SD_ROM_MAX, sizeof *sd_roms);
-        if (!sd_roms) {
-            set_error("Malo RAM pro seznam EPROM");
-            return;
-        }
-    }
-
     File dir = SD.open(SD_ROM_DIR);
     if (!dir || !dir.isDirectory()) {
         if (dir) dir.close();
@@ -150,26 +152,29 @@ static void scan_sd_roms(void) {
         return;
     }
 
+    last_error[0] = '\0';
     for (;;) {
         File file = dir.openNextFile();
         if (!file) break;
 
+        int ok = 1;
         if (!file.isDirectory()) {
             int len = (int)file.size();
             const char *name = file.name();
             if (!sd_is_hidden_name(name))
-                add_sd_file(name, len);
+                ok = add_sd_file(name, len);
         }
 
         file.close();
         usb_keyboard_host_task();
-        if (sd_rom_num >= SD_ROM_MAX) break;
+        if (!ok) break;
+        // Even at the profile limit, later files may provide the missing
+        // socket of a profile already listed. Ignore only new profile names.
     }
     dir.close();
 
     if (sd_rom_num > 1)
         qsort(sd_roms, (size_t)sd_rom_num, sizeof sd_roms[0], compare_sd_rom);
-    last_error[0] = '\0';
 }
 
 static uint32_t fnv1a_byte(uint32_t h, uint8_t b) {

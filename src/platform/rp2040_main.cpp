@@ -27,6 +27,9 @@
 
 #include "vga.h"
 #include "usb_keyboard_host.h"
+#if PICOM8_KEYBOARD_AUTO_USB
+#include "usb_keyboard_detect_screen.h"
+#endif
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
 #include "sn76489.h"
 #endif
@@ -205,6 +208,36 @@ void loop() {
 // ---------------------------------------------------------------------
 // Core 1 — obraz, vstup a menu
 // ---------------------------------------------------------------------
+#if PICOM8_KEYBOARD_AUTO_USB
+static void detect_keyboard_before_logo(void) {
+    uint32_t last_draw_ms = 0;
+    uint32_t ready_since_ms = 0;
+    bool ready = false;
+    bool first_draw = true;
+    uint8_t last_backend = 0;
+    for (;;) {
+        usb_keyboard_host_task();
+        usb_keyboard_host_status_t status = {};
+        usb_keyboard_host_get_status(&status);
+        uint32_t now = (uint32_t)(time_us_64() / 1000u);
+        bool mounted = status.hid_mounted != 0;
+        bool changed = mounted != ready || status.backend != last_backend;
+        if (mounted && !ready) ready_since_ms = now;
+        ready = mounted;
+        last_backend = status.backend;
+        if (first_draw || changed || now - last_draw_ms >= 100u) {
+            usb_keyboard_detect_draw(&status);
+            first_draw = false;
+            last_draw_ms = now;
+        }
+        // Leave the result readable before the logo. Keep servicing USB and
+        // return to probing if the keyboard disappears during this pause.
+        if (ready && now - ready_since_ms >= 1000u) break;
+        sleep_ms(1);
+    }
+}
+#endif
+
 void setup1() {
     while (!clock_ready) tight_loop_contents();
     usb_keyboard_host_init();
@@ -214,12 +247,15 @@ void setup1() {
     sn76489_audio_init(PICOM8_AUDIO_PIN);
 #endif
 
+#if PICOM8_KEYBOARD_AUTO_USB
+    detect_keyboard_before_logo();
+#endif
     menu_boot_logo();
     for (;;) {
         // A cancelled VDP startup must not leave the next menu or machine
         // using its cropped 3x window.
         vga_menu_view(1);
-        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, 2);
+        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
         int index = menu_select_machine(last_machine_index());
         remember_machine_index(index);
         M = machine_list[index];

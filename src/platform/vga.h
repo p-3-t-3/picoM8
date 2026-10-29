@@ -1,10 +1,10 @@
 // =====================================================================
-// vga.h — SVGA 800x600@60 Hz scanline generátor (framebuffer 320x256)
+// vga.h — Pico XGA 1024x768@60 Hz scanout (framebuffer 320x256)
 // ---------------------------------------------------------------------
 // PIO0 generuje
 // hsync/vsync/rgb, jeden DMA kanál sype po řádcích do RGB FIFO a v IRQ
 // se přearmuje na další řádek. Framebuffer 320x256 se při scanoutu zvětší
-// 2x do SVGA obrazu 640x512 se symetrickými okraji 80/44 px. Výška 256
+// 3x do XGA obrazu 960x768 s vodorovnými okraji 32 px. Výška 256
 // je kvůli PMD 85 (288x256); Ondra kreslí 255 řádků a poslední zůstane
 // černý.
 // Framebuffer je 1 bajt/pixel; rozdělení bitů na kanály má vga_color.h.
@@ -32,7 +32,7 @@
 //
 // vga_init() očekává, že systémový takt odpovídá F_CPU, případně build
 // definici PICOM8_SYS_CLOCK_KHZ. PIO děličky se dopočítají tak, aby
-// SVGA pixel clock zůstal 40 MHz i po přepnutí taktu v platformio.ini.
+// XGA pixel clock zůstal přibližně 65 MHz i po přepnutí taktu.
 // =====================================================================
 #ifndef VGA_H
 #define VGA_H
@@ -48,6 +48,14 @@ extern "C" {
 #define VGA_FB_W 320
 #define VGA_FB_H 256
 
+// Both platforms use integer XGA 3x/4x views.
+#define VGA_DEFAULT_SCALE 3
+#define VGA_ZOOM_SCALE 4
+
+#ifndef PICOM8_ENABLE_SCANLINES
+#define PICOM8_ENABLE_SCANLINES 0
+#endif
+
 typedef enum {
     VGA_SCALE_FULL      = 0,
     VGA_SCALE_PILLARBOX = 1
@@ -58,17 +66,14 @@ typedef enum {
 // Vyžaduje předem nastavený sysclk podle F_CPU/PICOM8_SYS_CLOCK_KHZ.
 void vga_init(vga_scale_t scale);
 
-// SVGA režim je pevný 2x obraz s okraji; změna scale je no-op.
+// Legacy scaling API: vga_set_window() chooses the integer zoom.
 void vga_set_scale(vga_scale_t scale);
 vga_scale_t vga_get_scale(void);
 
-// Který výřez framebufferu se scanuje a jak zvětšený:
-//   scale 2 (výchozí): celých 320x256 -> 640x512 uprostřed 800x600;
-//   scale 3: výřez w x h -> 3x, tedy 256x192 zabere 768x576.
-// Stroje s obrazem 256x192 (TMS9918A) tak vyplní obrazovku místo
-// 512x384. x a w musí být násobky 4 (DMA čte 32bitová slova),
-// w*scale <= 800 a h*scale <= 600. Generátor se restartuje, takže se volá
-// z Core 1 mimo kreslení. Mimo výřez je černá.
+// Views: 3x full 320x256 -> 960x768, or 4x 256x192 -> 1024x768.
+// Use VGA_DEFAULT_SCALE / VGA_ZOOM_SCALE on both platforms.
+// x and w must be multiples of 4 (32-bit DMA). The view must fit the
+// active display. Call on the render core outside drawing; scanout restarts.
 void vga_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                     uint8_t scale);
 
@@ -76,6 +81,14 @@ void vga_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 // stroje). Volání vga_set_window() se přitom jen zapamatuje a nastaví se
 // až při vga_menu_view(0), takže si stroj může zvětšení v menu přepnout.
 void vga_menu_view(int active);
+
+#if PICOM8_ENABLE_SCANLINES
+// Scanout effect, off at boot. Blank the last repeated output line of
+// each source row (3x: image/image/black; 4x: three image lines/black). The framebuffer
+// stays intact. Menus temporarily bypass the effect without losing the setting.
+void vga_set_scanlines(int enabled);
+int vga_get_scanlines(void);
+#endif
 
 // Během zápisu do interní flash odpojí pouze RGB+DMA. HSYNC/VSYNC běží dál,
 // takže monitor neztratí synchronizaci.

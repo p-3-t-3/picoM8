@@ -21,7 +21,7 @@ try:
 except ValueError:
     raise RuntimeError(
         "PICOM8_SYS_CLOCK_KHZ musi byt cele cislo >= 80000 "
-        "(SVGA scanout potrebuje aspon 80 MHz)"
+        "(configured Pico minimum; XGA PIO uses about 65 MHz)"
     )
 
 # PIO-USB potrebuje nasobek 12 MHz. usb_keyboard_host_init() se pri jine

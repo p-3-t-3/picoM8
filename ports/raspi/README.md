@@ -10,7 +10,7 @@ raspiM8 only supplies the platform layer that picoM8 has for the RP2040 in
 
 | picoM8 (RP2040)                  | raspiM8 (Circle)                                  |
 |----------------------------------|---------------------------------------------------|
-| `vga.c` — PIO+DMA SVGA 800×600   | `circle_vga.cpp` — HDMI 800×600, 8 bpp indexed palette, double buffered |
+| `vga.c` — PIO+DMA XGA 1024×768   | `circle_vga.cpp` — HDMI/DPI XGA 1024×768, 8 bpp indexed palette, double buffered |
 | TinyUSB / PIO-USB HID host       | `circle_usb.cpp` — Circle USB, raw boot-report handler |
 | PWM on GP7/GP9, 31.25 kHz timer  | `circle_audio.cpp` — PWM on the 3.5 mm jack, same generator |
 | SdFat over SPI                   | `circle_sd.cpp` + `compat/SD.h` — FatFs on the Pi's SD slot |
@@ -102,14 +102,23 @@ joystick connector and proposed audio/I2C assignments, including reserved
 and spare GPIOs.
 
 - Raspberry Pi 3B+
-- HDMI monitor. `config.txt` pins the output to 800×600 @ 60 Hz, which is
-  picoM8's SVGA geometry.
+- HDMI monitor. `config.txt` pins the output to XGA 1024×768 @ 60 Hz
+  (DMT mode 16), matching Pico's integer scaling.
 - USB keyboard
 - 3.5 mm jack for sound
 - Serial log on GPIO14/15 at 115200 Bd (optional)
 
 As on picoM8, Scroll Lock opens the menu. A single confirmed machine reset is
 available in the common Reset menu; Ondra has its own NMI menu item.
+
+Both HDMI and RGB222 VGA use a 1024×768 display with an indexed, double-buffered
+GPU framebuffer (virtual height 1536, 1.5 MiB). The full 320×256 machine/menu
+view is 3×, giving a 960×768 image with 32-pixel side margins. MSX1 and SORD M5
+also offer 4× zoom of their 256×192 active picture, filling the display.
+Each computer's menu includes `Scanlines: Off/On`: the last repeated output
+row is black at 3×/4×. Menus, the boot logo and the diagnostic pattern bypass
+the effect. It defaults to Off, survives emulated machine reset, and resets
+to Off on reboot. The logical framebuffer and RGB222/HDMI palettes are preserved.
 
 ## Atari/C64 joystick
 
@@ -160,8 +169,8 @@ the highest two bits of each channel are wired to the DAC.
 | Vertical sync | 2 | 3 | 14, through a series resistor |
 | Ground | GND | e.g. 6 | 5, 6, 7, 8, 10 |
 
-H/V sync are **separate**, positive-polarity signals for DMT 800×600 at
-approximately 60 Hz (40 MHz pixel clock). There is no CSYNC combiner in this
+H/V sync are **separate**, negative-polarity signals for DMT 1024×768 at
+approximately 60 Hz (65 MHz nominal pixel clock). There is no CSYNC combiner in this
 profile. GPIO14/15 remain serial-console pins, and onboard jack audio uses
 the Pi's internal audio GPIOs. Disconnect conflicting SPI/I2C GPIO hardware;
 this profile is for a VGA/SVGA monitor, not a 15 kHz TV or SCART input.
@@ -182,14 +191,17 @@ The image pauses on a test pattern before starting an emulator:
 - Middle: all 64 RGB222 combinations, followed by four-level grey, red,
   green and blue ramps. Each ramp should have four distinct steps.
 - Bottom: a checkerboard and an Enter prompt. A thin white outline encloses
-  the logical image, centred at 640×512 inside the 800×600 video signal.
+  the logical image, centred at 960×768 inside the 1024×768 video signal.
 
 Check that the monitor locks, the image is stable, the outline is visible,
 grey stays neutral, primaries have the correct hue, and ramps are ordered
 from dark to bright. If a primary ramp has swapped middle steps, check the
-stronger/weaker bit wiring and resistor weights. RGB222 VGA has been tested
-on Pi 3B+: the diagnostic pattern, all four emulators, USB keyboard, menus
-and onboard audio work. Repeat the diagnostic check on each DAC board;
+stronger/weaker bit wiring and resistor weights. The wiring and previous
+800×600 mode were tested on Pi 3B+: the diagnostic pattern, all four emulators,
+USB keyboard, menus and onboard audio worked. User hardware testing now
+confirms XGA output and scanlines on both HDMI and RGB222 VGA, matching
+the Pico's scanline appearance. On another board, check monitor lock,
+all four image edges, both zoom modes, keyboard and audio. Repeat the diagnostic check on each DAC board;
 analogue voltage levels still depend on the resistor network and GPIO drive.
 
 Press **Enter** on the USB keyboard to continue to machine selection. This
@@ -213,8 +225,8 @@ matching standalone profile and selects its kernel. Machine media and
 
 | GPIO24 level at boot | Output | Kernel |
 | --- | --- | --- |
-| Low (switch open) | HDMI, 800×600 @ 60 Hz | `kernel8-32.img` |
-| High (switch closed) | RGB222 VGA, 800×600 @ 60 Hz | `kernel8-32-vga222.img` |
+| Low (switch open) | HDMI, 1024×768 @ 60 Hz | `kernel8-32.img` |
+| High (switch closed) | RGB222 VGA, 1024×768 @ 60 Hz | `kernel8-32-vga222.img` |
 
 Use **BCM GPIO24, physical header pin 18** as an input. Connect an external
 10 kOhm resistor from pin 18 to GND (for example pin 20), and a switch or
@@ -236,6 +248,11 @@ then power off, close the switch and boot with the VGA monitor. Check the
 machine menu, all four emulators, USB keyboard and audio in both positions.
 Add `videotest=1` to `cmdline.txt` for the diagnostic pattern (Enter continues)
 and repeat each position.
+
+For the XGA upgrade, copy the complete contents of `sdcard-selector-out/`
+to the card root, including both kernels, `config.txt`, `config-hdmi.txt` and
+`config-vga222.txt`. This keeps the firmware video mode and kernel framebuffer
+dimensions in agreement. Existing machine media folders can stay on the card.
 
 The conditional configuration uses the firmware's
 [GPIO filters](https://www.raspberrypi.com/documentation/computers/config_txt.html#the-gpio-filter).

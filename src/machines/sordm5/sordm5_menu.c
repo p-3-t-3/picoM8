@@ -19,13 +19,13 @@ enum {
 #define IMAGE_X 32
 #define IMAGE_Y 32
 
-static int zoom_3x = 1;         // výchozí: na celou obrazovku
+static int zoom_full = 1;       // výchozí: na celou obrazovku
 
 static void apply_zoom(void) {
-    if (zoom_3x)
-        vga_set_window(IMAGE_X, IMAGE_Y, VDP_WIDTH, VDP_HEIGHT, 3);
+    if (zoom_full)
+        vga_set_window(IMAGE_X, IMAGE_Y, VDP_WIDTH, VDP_HEIGHT, VGA_ZOOM_SCALE);
     else
-        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, 2);
+        vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
 }
 
 static const boot_media_t monitor_media = {
@@ -86,10 +86,9 @@ int sordm5_menu_prepare(void) {
 
 static const char *detail_cart(void) { return sordm5_cart_name(); }
 
-// 3x: 256x192 se zvětší na 768x576, tedy skoro celá obrazovka, ale ořízne
-// se border VDP. 2x: celý framebuffer na 640x512 i s borderem.
+// 4x fills XGA with the active picture; 3x includes the VDP border.
 static const char *detail_zoom(void) {
-    return zoom_3x ? "3x (celá obrazovka)" : "2x (s okrajem)";
+    return zoom_full ? "4x (celá obrazovka)" : "3x (s okrajem)";
 }
 
 // PAL je poctivé video evropského kusu, NTSC zase srovná hodiny BASICu:
@@ -116,7 +115,7 @@ static machine_menu_result_t menu_select(int index) {
         return MACHINE_MENU_RESUME;
     }
     if (index == ITEM_ZOOM) {
-        zoom_3x = !zoom_3x;      // projeví se po návratu z menu
+        zoom_full = !zoom_full; // projeví se po návratu z menu
         apply_zoom();
         return MACHINE_MENU_STAY;
     }

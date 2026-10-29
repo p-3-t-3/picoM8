@@ -10,12 +10,12 @@ struct ScanoutFinished {};
 
 static void check_frame(CBcmFrameBuffer *display) {
     uint8_t (*source)[VGA_FB_W] = vga_framebuffer();
-    for (unsigned y = 0; y < 600; ++y) {
+    for (unsigned y = 0; y < 768; ++y) {
         for (unsigned x = 0; x < display->pitch; ++x) {
             uint8_t expected = 0;
-            if (x >= 800) expected = 0xA5; // stride padding is not video
-            else if (x >= 80 && x < 720 && y >= 44 && y < 556)
-                expected = source[(y - 44) / 2][(x - 80) / 2];
+            if (x >= 1024) expected = 0xA5; // stride padding is not video
+            else if (x >= 32 && x < 992)
+                expected = source[y / 3][(x - 32) / 3];
             assert(display->pixels[(display->offset_y + y) * display->pitch + x]
                    == expected);
         }
@@ -54,6 +54,8 @@ int main(void) {
     }
 
     vga_init(VGA_SCALE_FULL);
+    assert(!vga_get_scanlines());
+    vga_set_scanlines(1); // Diagnostic/menu views must bypass this preference.
     raspim8_vga_test_pattern();
     uint8_t (*source)[VGA_FB_W] = vga_framebuffer();
     static const uint8_t bars[8] = { 63, 60, 15, 12, 51, 48, 3, 0 };
@@ -77,5 +79,5 @@ int main(void) {
     try { raspim8_vga_scanout_loop(); }
     catch (const ScanoutFinished &) {}
     assert(checked_frames == 3);
-    puts("PASS: RGB222 palette, Pico VDP colours, test pattern and double-buffered VGA geometry");
+    puts("PASS: RGB222 palette, Pico VDP colours, unfiltered test pattern and double-buffered XGA geometry");
 }

@@ -437,6 +437,7 @@ extern "C" void usb_keyboard_host_get_status(
 #include <Arduino.h>
 #include "pico/time.h"
 #include "tusb.h"
+#include "host/hcd.h"
 
 #if defined(PICOM8_KEYBOARD_PIO_USB) && PICOM8_KEYBOARD_PIO_USB
 #include "hardware/clocks.h"
@@ -485,6 +486,14 @@ extern "C" volatile uint32_t picondra_pio_wait_timeout_count;
 #define PICOM8_USB_RHPORT 0
 #endif
 
+#ifndef PICOM8_USB_PROBE_MS
+#define PICOM8_USB_PROBE_MS 4000u
+#endif
+
+static uint8_t keyboard_rhport = PICOM8_USB_RHPORT;
+#if PICOM8_KEYBOARD_AUTO_USB
+static uint32_t probe_started_ms;
+#endif
 static bool host_started;
 static volatile usb_keyboard_host_status_t host_status;
 static uint8_t keyboard_dev_addr;
@@ -497,12 +506,12 @@ static uint32_t next_sof_us;
 #endif
 
 static uint32_t now_ms32(void) {
-    return time_us_32() / 1000u;
+    return (uint32_t)(time_us_64() / 1000u);
 }
 
 static uint32_t host_frame_number(void) {
 #if defined(PICOM8_KEYBOARD_PIO_USB) && PICOM8_KEYBOARD_PIO_USB
-    return pio_usb_host_get_frame_number();
+    return host_started && keyboard_rhport == 1 ? pio_usb_host_get_frame_number() : 0;
 #else
     return 0;
 #endif
@@ -515,13 +524,14 @@ static void update_host_debug_state(void) {
             ? (now_ms32() - keyboard_receive_start_ms)
             : 0u;
 #if defined(PICOM8_KEYBOARD_PIO_USB) && PICOM8_KEYBOARD_PIO_USB
-    host_status.dp_state = gpio_get(PICOM8_USB_DP_PIN) ? 1u : 0u;
-    host_status.dm_state = gpio_get(PICOM8_USB_DP_PIN + 1u) ? 1u : 0u;
+    host_status.dp_state = keyboard_rhport == 1 && gpio_get(PICOM8_USB_DP_PIN);
+    host_status.dm_state = keyboard_rhport == 1 && gpio_get(PICOM8_USB_DP_PIN + 1u);
 #endif
 }
 
 static void service_pio_usb_frame(void) {
 #if defined(PICOM8_KEYBOARD_PIO_USB) && PICOM8_KEYBOARD_PIO_USB && PICOM8_USB_MANUAL_SOF
+    if (keyboard_rhport != 1) return;
     uint32_t now = time_us_32();
     if ((int32_t)(now - next_sof_us) < 0) return;
     next_sof_us = now + 1000u;
@@ -552,6 +562,9 @@ static void check_keyboard_receive(void) {
 
     update_host_debug_state();
 #if PICOM8_USB_HID_ABORT_MS > 0
+    // The RP2040 native HCD cannot abort endpoint transfers. The existing
+    // watchdog is for PIO-USB; a quiet native keyboard can wait normally.
+    if (keyboard_rhport == 0) return;
     if (host_status.pending_age_ms < PICOM8_USB_HID_ABORT_MS) return;
 
     ++host_status.receive_timeout_count;
@@ -565,32 +578,72 @@ static void check_keyboard_receive(void) {
 #endif
 }
 
-extern "C" void usb_keyboard_host_init(void) {
+static bool start_host(void) {
 #if defined(PICOM8_KEYBOARD_PIO_USB) && PICOM8_KEYBOARD_PIO_USB
-    if (clock_get_hz(clk_sys) % 12000000u) return;
+    if (keyboard_rhport == 1) {
+        if (clock_get_hz(clk_sys) % 12000000u) return false;
 
-    pio_usb_configuration_t pio_cfg = PIO_USB_DEFAULT_CONFIG;
-    pio_cfg.pin_dp = PICOM8_USB_DP_PIN;
-    pio_cfg.pio_tx_num = 1;
-    pio_cfg.pio_rx_num = 1;
-    pio_cfg.sm_tx = 0;
-    pio_cfg.sm_rx = 1;
-    pio_cfg.sm_eop = 2;
-    pio_cfg.tx_ch = PICOM8_PIO_USB_DMA_CH;
+        pio_usb_configuration_t pio_cfg = PIO_USB_DEFAULT_CONFIG;
+        pio_cfg.pin_dp = PICOM8_USB_DP_PIN;
+        pio_cfg.pio_tx_num = 1;
+        pio_cfg.pio_rx_num = 1;
+        pio_cfg.sm_tx = 0;
+        pio_cfg.sm_rx = 1;
+        pio_cfg.sm_eop = 2;
+        pio_cfg.tx_ch = PICOM8_PIO_USB_DMA_CH;
 #if PICOM8_USB_MANUAL_SOF
-    pio_cfg.skip_alarm_pool = true;
+        pio_cfg.skip_alarm_pool = true;
 #endif
-    if (!tuh_configure(PICOM8_USB_RHPORT,
-                       TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg))
-        return;
+        if (!tuh_configure(keyboard_rhport,
+                           TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg))
+            return false;
+    }
 #endif
 
     tusb_rhport_init_t rh_init = {};
     rh_init.role = TUSB_ROLE_HOST;
     rh_init.speed = TUSB_SPEED_FULL;
-    host_started = tusb_init(PICOM8_USB_RHPORT, &rh_init);
-    host_status.host_started = host_started ? 1u : 0u;
+    return tusb_init(keyboard_rhport, &rh_init);
 }
+
+static void start_probe(void) {
+    host_status.backend = keyboard_rhport;
+    host_started = start_host();
+    if (!host_started && tuh_inited()) tuh_deinit(keyboard_rhport);
+    host_status.host_started = host_started ? 1u : 0u;
+#if PICOM8_KEYBOARD_AUTO_USB
+    probe_started_ms = now_ms32();
+    ++host_status.probe_attempt;
+    host_status.probe_result[keyboard_rhport] = host_started
+        ? USB_KEYBOARD_PROBE_CHECKING : USB_KEYBOARD_PROBE_FAILED;
+#endif
+}
+
+extern "C" void usb_keyboard_host_init(void) {
+#if PICOM8_KEYBOARD_AUTO_USB
+    keyboard_rhport = 0;
+    host_status.auto_detect = 1;
+#endif
+    start_probe();
+}
+
+#if PICOM8_KEYBOARD_AUTO_USB
+static void check_probe(void) {
+    if (keyboard_mounted) return;
+    if (now_ms32() - probe_started_ms < PICOM8_USB_PROBE_MS) return;
+    if (host_started) {
+        host_status.probe_result[keyboard_rhport] = USB_KEYBOARD_PROBE_TIMEOUT;
+        // Stop IRQs and release the old HCD before TinyUSB creates its next
+        // queue and class-driver state. Never switch inside a HID callback.
+        tuh_deinit(keyboard_rhport);
+        host_started = false;
+    }
+    keyboard_receive_pending = false;
+    usb_keyboard_input_clear_report();
+    keyboard_rhport ^= 1u;
+    start_probe();
+}
+#endif
 
 extern "C" void usb_keyboard_host_task(void) {
     if (host_started) {
@@ -607,6 +660,9 @@ extern "C" void usb_keyboard_host_task(void) {
             start_keyboard_receive();
         host_status.task_phase = 0;
     }
+#if PICOM8_KEYBOARD_AUTO_USB
+    check_probe();
+#endif
 }
 
 extern "C" void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
@@ -624,25 +680,34 @@ extern "C" void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
         host_status.dev_addr = dev_addr;
         host_status.instance = instance;
         ++host_status.mount_count;
+#if PICOM8_KEYBOARD_AUTO_USB
+        host_status.probe_result[keyboard_rhport] = USB_KEYBOARD_PROBE_READY;
+#endif
         update_host_debug_state();
         start_keyboard_receive();
     }
 }
 
 extern "C" void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance) {
-    (void)dev_addr;
-    (void)instance;
+    if (!keyboard_mounted || dev_addr != keyboard_dev_addr ||
+        instance != keyboard_instance) return;
     keyboard_mounted = false;
     keyboard_receive_pending = false;
     host_status.hid_mounted = 0;
     ++host_status.umount_count;
     update_host_debug_state();
     usb_keyboard_input_clear_report();
+#if PICOM8_KEYBOARD_AUTO_USB
+    // Resume searching on unplug, including a keyboard moved to the other port.
+    probe_started_ms = now_ms32() - PICOM8_USB_PROBE_MS;
+#endif
 }
 
 extern "C" void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance,
                                             uint8_t const *report,
                                             uint16_t len) {
+    if (!keyboard_mounted || dev_addr != keyboard_dev_addr ||
+        instance != keyboard_instance) return;
     keyboard_receive_pending = false;
     if (tuh_hid_interface_protocol(dev_addr, instance) == HID_ITF_PROTOCOL_KEYBOARD) {
         ++host_status.report_count;
@@ -684,8 +749,8 @@ extern "C" void usb_keyboard_host_get_status(
     status->hid_mounted = host_status.hid_mounted;
     status->receive_pending = host_status.receive_pending;
 #if defined(PICOM8_KEYBOARD_PIO_USB) && PICOM8_KEYBOARD_PIO_USB
-    status->dp_state = gpio_get(PICOM8_USB_DP_PIN) ? 1u : 0u;
-    status->dm_state = gpio_get(PICOM8_USB_DP_PIN + 1u) ? 1u : 0u;
+    status->dp_state = keyboard_rhport == 1 && gpio_get(PICOM8_USB_DP_PIN);
+    status->dm_state = keyboard_rhport == 1 && gpio_get(PICOM8_USB_DP_PIN + 1u);
 #else
     status->dp_state = host_status.dp_state;
     status->dm_state = host_status.dm_state;
@@ -698,6 +763,18 @@ extern "C" void usb_keyboard_host_get_status(
     status->tuh_enum_state = picondra_tuh_enum_state;
     status->dev_addr = host_status.dev_addr;
     status->instance = host_status.instance;
+    status->auto_detect = host_status.auto_detect;
+    status->backend = keyboard_rhport;
+    status->port_connected = host_started && hcd_port_connect_status(keyboard_rhport);
+    status->probe_result[0] = host_status.probe_result[0];
+    status->probe_result[1] = host_status.probe_result[1];
+    status->probe_attempt = host_status.probe_attempt;
+    status->probe_remaining_ms = 0;
+#if PICOM8_KEYBOARD_AUTO_USB
+    uint32_t elapsed = now_ms32() - probe_started_ms;
+    if (!keyboard_mounted && elapsed < PICOM8_USB_PROBE_MS)
+        status->probe_remaining_ms = PICOM8_USB_PROBE_MS - elapsed;
+#endif
 }
 
 #else

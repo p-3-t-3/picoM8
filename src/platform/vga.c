@@ -2,17 +2,20 @@
 // vga.c — implementace SVGA scanline generátoru (viz vga.h)
 // ---------------------------------------------------------------------
 // Framebuffer drží nativních 320x256 pixelů strojů. PIO/DMA jej při
-// scanoutu zvětší 2x do SVGA aktivní oblasti 800x600 s černými okraji.
+// scanoutu zvětší 3x do XGA 1024x768. TMS9918A může použít výřez 4x.
 //
 // sysclk nastavuje volající (main setup) PŘED vga_init().
 // =====================================================================
 #include "vga.h"
+#include "vga_line_map.h"
+#include "vga_timing.h"
 
 #include "pico/stdlib.h"
 #include "hardware/pio.h"
 #include "hardware/dma.h"
 #include "hardware/irq.h"
 #include "vga.pio.h"
+#include "vga_rgb_setup.h"
 
 // --- zapojení desky (profil v platformio.ini, viz vga_color.h) -------
 // RGB vždy začíná na GP0, sync je hned za posledním bitem barvy:
@@ -30,24 +33,16 @@
 // 8bitová jen posílá celý bajt na piny místo 6 bitů a paddingu.
 #if PICOM8_VGA_RGB_BITS == 8
 #define RGB_PROGRAM      rgb8_program
-#define RGB3X_PROGRAM    rgb8_3x_program
 #define RGB_CONFIG       rgb8_program_get_default_config
-#define RGB3X_CONFIG     rgb8_3x_program_get_default_config
 #else
 #define RGB_PROGRAM      rgb_program
-#define RGB3X_PROGRAM    rgb3x_program
 #define RGB_CONFIG       rgb_program_get_default_config
-#define RGB3X_CONFIG     rgb3x_program_get_default_config
 #endif
 
 #define VGA_PIO        pio0
-#define SVGA_ACTIVE_W  800u
-#define SVGA_ACTIVE_H  600u
 // Značka černého řádku v line_map. Řádky framebufferu jsou 0..255, proto
 // line_map musí být širší než uint8_t.
-#define SVGA_BLACK_ROW 0xFFFFu
-#define SVGA_PIXEL_CLOCK_KHZ 40000u
-#define SVGA_RGB_CLOCK_KHZ   (SVGA_PIXEL_CLOCK_KHZ * 2u)
+#define SVGA_BLACK_ROW VGA_LINE_BLACK
 
 #ifndef PICOM8_SYS_CLOCK_KHZ
 #define PICOM8_SYS_CLOCK_KHZ (F_CPU / 1000u)
@@ -57,8 +52,8 @@
 #define PICOM8_VGA_SYNC_COMPOSITE 0
 #endif
 
-// Sync bývá u VGA aktivní v jedničce, u kombinovaného CSYNC na RGB
-// monitor naopak v nule. Inverze se dělá až na pinu, PIO se nemění.
+// XGA uses negative sync. An optional board-level inversion is applied
+// at the pin without changing the PIO programs.
 #ifndef PICOM8_VGA_SYNC_INVERT
 #define PICOM8_VGA_SYNC_INVERT 0
 #endif
@@ -71,8 +66,8 @@
 #define PICOM8_VGA_DMA_IRQ_PRIORITY 2
 #endif
 
-#if PICOM8_SYS_CLOCK_KHZ < SVGA_RGB_CLOCK_KHZ
-#error "SVGA scanout requires PICOM8_SYS_CLOCK_KHZ >= 80000"
+#if PICOM8_SYS_CLOCK_KHZ < VGA_PIXEL_CLOCK_KHZ
+#error "XGA scanout requires PICOM8_SYS_CLOCK_KHZ >= 65000"
 #endif
 
 // Framebuffer. Řádek zarovnaný na 4 B kvůli 32bit DMA čtení.
@@ -83,22 +78,34 @@ static PIO  pio   = VGA_PIO;
 static uint sm_hs = 0, sm_vs = 1, sm_rgb = 2;
 static uint off_rgb;
 static int  dma_ch = -1;
-static volatile uint32_t scanline;      // 0..599, řádek právě armovaný do DMA
+static volatile uint32_t scanline;      // 0..767, řádek právě armovaný do DMA
 static volatile uint32_t frame_count;
 static volatile int suspended;
 static vga_scale_t scale_mode = VGA_SCALE_FULL;
-static uint16_t line_map[SVGA_ACTIVE_H];
+static uint16_t line_map[VGA_V_ACTIVE];
 
 // Scanovaný výřez framebufferu; výchozí je celý framebuffer dvojnásobně.
 static uint16_t win_x, win_y;
 static uint16_t win_w = VGA_FB_W, win_h = VGA_FB_H;
-static uint8_t  win_scale = 2;
+static uint8_t  win_scale = VGA_DEFAULT_SCALE;
 static uint16_t win_words = VGA_FB_W / 4;
 
 // Menu potřebuje celý framebuffer; přání stroje se zatím jen zapamatuje.
 static int menu_view;
 static uint16_t saved_x, saved_y, saved_w = VGA_FB_W, saved_h = VGA_FB_H;
-static uint8_t  saved_scale = 2;
+static uint8_t  saved_scale = VGA_DEFAULT_SCALE;
+static int mapped_scanlines;
+#if PICOM8_ENABLE_SCANLINES
+static int scanlines_enabled;
+#endif
+
+static int scanlines_active(void) {
+#if PICOM8_ENABLE_SCANLINES
+    return scanlines_enabled && !menu_view;
+#else
+    return 0;
+#endif
+}
 
 static inline const uint8_t *scanline_ptr(uint32_t y) {
     const uint16_t src_line = line_map[y];
@@ -107,24 +114,14 @@ static inline const uint8_t *scanline_ptr(uint32_t y) {
 
 // Který řádek framebufferu se objeví na kterém řádku SVGA.
 static void build_line_map(void) {
-    const uint32_t image_h = (uint32_t)win_h * win_scale;
-    const uint32_t top = (SVGA_ACTIVE_H - image_h) / 2u;
-
-    for (uint32_t y = 0; y < SVGA_ACTIVE_H; ++y) {
-        if (y < top || y >= top + image_h)
-            line_map[y] = SVGA_BLACK_ROW;
-        else
-            line_map[y] = (uint16_t)(win_y + (y - top) / win_scale);
-    }
+    mapped_scanlines = scanlines_active();
+    vga_build_line_map(line_map, VGA_V_ACTIVE, win_y, win_h, win_scale,
+                       mapped_scanlines);
 }
 
 static void prime_rgb(void) {
-    pio_sm_clear_fifos(pio, sm_rgb);
-    pio_sm_restart(pio, sm_rgb);
-    pio_sm_exec(pio, sm_rgb, pio_encode_jmp(off_rgb));
-    pio_sm_put_blocking(pio, sm_rgb, win_w - 1);   // pixelů na řádek - 1
-    pio_sm_exec(pio, sm_rgb, pio_encode_pull(false, true));
-    pio_sm_exec(pio, sm_rgb, pio_encode_out(pio_y, 32));
+    vga_prime_rgb_registers(pio, sm_rgb, off_rgb,
+                            vga_rgb_delay_loops(win_w, win_scale), win_w);
 }
 
 static void arm_dma_first_line(void) {
@@ -133,19 +130,10 @@ static void arm_dma_first_line(void) {
     dma_channel_set_read_addr(dma_ch, scanline_ptr(0), false);
 }
 
-static void set_clkdiv_khz(pio_sm_config *c, uint32_t target_khz) {
-    const uint32_t sys_khz = (uint32_t)PICOM8_SYS_CLOCK_KHZ;
-    uint32_t div_int = sys_khz / target_khz;
-    uint32_t rem = sys_khz % target_khz;
-    uint32_t div_frac = (rem * 256u + target_khz / 2u) / target_khz;
-
-    if (div_frac >= 256u) {
-        ++div_int;
-        div_frac = 0;
-    }
-    if (div_int == 0) div_int = 1;
-
-    sm_config_set_clkdiv_int_frac(c, (uint16_t)div_int, (uint8_t)div_frac);
+static void set_pixel_clock(pio_sm_config *c) {
+    const uint32_t divider = vga_clock_divider_256(PICOM8_SYS_CLOCK_KHZ);
+    sm_config_set_clkdiv_int_frac(c, (uint16_t)(divider >> 8),
+                                 (uint8_t)(divider & 255u));
 }
 
 // ---------------------------------------------------------------------
@@ -153,7 +141,7 @@ static void set_clkdiv_khz(pio_sm_config *c, uint32_t target_khz) {
 // ---------------------------------------------------------------------
 static void __not_in_flash_func(dma_handler)(void) {
     dma_hw->ints0 = 1u << dma_ch;            // potvrdit IRQ
-    if (++scanline >= SVGA_ACTIVE_H) {       // konec aktivní části -> zpět
+    if (++scanline >= VGA_V_ACTIVE) {        // konec aktivní části -> zpět
         scanline = 0;
         ++frame_count;
     }
@@ -169,20 +157,23 @@ static void __not_in_flash_func(dma_handler)(void) {
 static void vga_start(void) {
     pio_clear_instruction_memory(pio);
 
-    // Do PIO se vejde jen jeden RGB program, nahraje se ten podle zvětšení.
+    // Patch RGB delays only while stopped; all SMs fit in 30 PIO slots.
     uint off_hs  = pio_add_program(pio, &hsync_program);
     uint off_vs  = pio_add_program(pio, &vsync_program);
-    off_rgb = pio_add_program(pio, (win_scale == 3) ? &RGB3X_PROGRAM
-                                                    : &RGB_PROGRAM);
+    off_rgb = pio_add_program(pio, &RGB_PROGRAM);
+    pio->instr_mem[off_rgb + 5] = pio_encode_mov(pio_x, pio_y) |
+        pio_encode_delay(vga_rgb_delay_fine(win_w, win_scale));
+    pio->instr_mem[off_rgb + 6] = pio_encode_out(pio_pins, PIN_RGB_COUNT) |
+        pio_encode_delay(win_scale - (PIN_RGB_COUNT == 6 ? 3u : 2u));
 
-    // --- hsync: SVGA pixel clock 40 MHz, sideset GPIO6 ---
+    // --- hsync: XGA pixel clock, sideset GPIO6/8 ---
     pio_sm_config c = hsync_program_get_default_config(off_hs);
     sm_config_set_sideset_pins(&c, PIN_HSYNC);
-    set_clkdiv_khz(&c, SVGA_PIXEL_CLOCK_KHZ);
+    set_pixel_clock(&c);
     pio_sm_set_consecutive_pindirs(pio, sm_hs, PIN_HSYNC, 1, true);
     pio_sm_init(pio, sm_hs, off_hs, &c);
 
-    // --- vsync: SVGA pixel clock 40 MHz ---
+    // --- vsync: same pixel clock and divider phase ---
     c = vsync_program_get_default_config(off_vs);
 #if PICOM8_VGA_SYNC_COMPOSITE
     sm_config_set_sideset_pins(&c, PIN_HSYNC);
@@ -190,27 +181,27 @@ static void vga_start(void) {
     sm_config_set_sideset_pins(&c, PIN_VSYNC);
     pio_sm_set_consecutive_pindirs(pio, sm_vs, PIN_VSYNC, 1, true);
 #endif
-    set_clkdiv_khz(&c, SVGA_PIXEL_CLOCK_KHZ);
+    set_pixel_clock(&c);
     pio_sm_init(pio, sm_vs, off_vs, &c);
 #if !PICOM8_VGA_SYNC_COMPOSITE
-    pio_sm_set_pins_with_mask(pio, sm_vs, 0, 1u << PIN_VSYNC);
+    pio_sm_set_pins_with_mask(pio, sm_vs, 1u << PIN_VSYNC, 1u << PIN_VSYNC);
 #endif
 
-    // --- rgb: 80 MHz PIO instrukce, out GP0.., autopull 32 ---
-    c = (win_scale == 3) ? RGB3X_CONFIG(off_rgb) : RGB_CONFIG(off_rgb);
+    // --- rgb: one PIO cycle per output pixel, autopull 32 ---
+    c = RGB_CONFIG(off_rgb);
     sm_config_set_out_pins(&c, PIN_RGB_BASE, PIN_RGB_COUNT);
     sm_config_set_out_shift(&c, true, true, 32);   // shift right, autopull
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
-    set_clkdiv_khz(&c, SVGA_RGB_CLOCK_KHZ);
+    set_pixel_clock(&c);
     pio_sm_set_consecutive_pindirs(pio, sm_rgb, PIN_RGB_BASE, PIN_RGB_COUNT,
                                    true);
     pio_sm_init(pio, sm_rgb, off_rgb, &c);
 
     // --- přednabití registrů (místo pull instrukcí v programech) ---
-    pio_sm_put_blocking(pio, sm_hs, 838);          // 840 - 2
+    pio_sm_put_blocking(pio, sm_hs, VGA_H_ACTIVE + VGA_H_FRONT - 2u);
     pio_sm_exec(pio, sm_hs, pio_encode_pull(false, true));
 
-    pio_sm_put_blocking(pio, sm_vs, 599);          // 600 - 1
+    pio_sm_put_blocking(pio, sm_vs, VGA_V_ACTIVE - 1u);
     pio_sm_exec(pio, sm_vs, pio_encode_pull(false, true));
 
     prime_rgb();
@@ -291,9 +282,11 @@ void vga_get_window(uint16_t *x, uint16_t *y, uint16_t *w, uint16_t *h,
 static void apply_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                          uint8_t scale) {
     if (x == win_x && y == win_y && w == win_w && h == win_h &&
-        scale == win_scale)
+        scale == win_scale && mapped_scanlines == scanlines_active())
         return;
 
+    const int restart = dma_ch >= 0 && !suspended;
+    if (restart) vga_stop();
     win_x = x;
     win_y = y;
     win_w = w;
@@ -302,10 +295,8 @@ static void apply_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
     win_words = (uint16_t)(w / 4u);
     build_line_map();
 
-    // Jiný RGB program i jiný počet pixelů na řádek: generátor se musí
-    // rozjet znovu.
-    if (dma_ch >= 0 && !suspended) {
-        vga_stop();
+    // Restore pixel timing, centering and DMA width as one stopped update.
+    if (restart) {
         vga_start();
         irq_set_enabled(DMA_IRQ_0, true);
     }
@@ -322,7 +313,7 @@ void vga_menu_view(int active) {
         saved_h = win_h;
         saved_scale = win_scale;
         menu_view = 1;
-        apply_window(0, 0, VGA_FB_W, VGA_FB_H, 2);
+        apply_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
         return;
     }
     if (!menu_view) return;
@@ -332,11 +323,11 @@ void vga_menu_view(int active) {
 
 void vga_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
                     uint8_t scale) {
-    if (scale != 2 && scale != 3) return;
+    if (scale != VGA_DEFAULT_SCALE && scale != VGA_ZOOM_SCALE) return;
     if ((x & 3u) || (w & 3u) || w == 0 || h == 0) return;
     if (x + w > VGA_FB_W || y + h > VGA_FB_H) return;
-    if ((uint32_t)w * scale > SVGA_ACTIVE_W) return;
-    if ((uint32_t)h * scale > SVGA_ACTIVE_H) return;
+    if ((uint32_t)w * scale > VGA_H_ACTIVE) return;
+    if ((uint32_t)h * scale > VGA_V_ACTIVE) return;
 
     if (menu_view) {                // projeví se po zavření menu
         saved_x = x;
@@ -351,6 +342,17 @@ void vga_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 
 
 vga_scale_t vga_get_scale(void) { return scale_mode; }
+
+#if PICOM8_ENABLE_SCANLINES
+void vga_set_scanlines(int enabled) {
+    scanlines_enabled = enabled != 0;
+    // Changes made in a menu take effect when its saved machine view is
+    // restored. Rebuild even if its geometry matches the full menu view.
+    if (!menu_view) apply_window(win_x, win_y, win_w, win_h, win_scale);
+}
+
+int vga_get_scanlines(void) { return scanlines_enabled; }
+#endif
 
 void vga_suspend(void) {
     if (dma_ch < 0 || suspended) return;

@@ -24,13 +24,13 @@
 
 static __pio_const uint16_t hsync_program_instructions[] = {
             //     .wrap_target
-    0xa027, //  0: mov    x, osr          side 0
-    0x0041, //  1: jmp    x--, 1          side 0
-    0xf72e, //  2: set    x, 14           side 1 [7]
-    0x1743, //  3: jmp    x--, 3          side 1 [7]
-    0xc100, //  4: irq    nowait 0        side 0 [1]
-    0xe030, //  5: set    x, 16           side 0
-    0x0446, //  6: jmp    x--, 6          side 0 [4]
+    0xb027, //  0: mov    x, osr          side 1
+    0x1041, //  1: jmp    x--, 1          side 1
+    0xe72f, //  2: set    x, 15           side 0 [7]
+    0x0743, //  3: jmp    x--, 3          side 0 [7]
+    0xd300, //  4: irq    nowait 0        side 1 [3]
+    0xf03e, //  5: set    x, 30           side 1
+    0x1446, //  6: jmp    x--, 6          side 1 [4]
             //     .wrap
 };
 
@@ -58,7 +58,7 @@ static inline pio_sm_config hsync_program_get_default_config(uint offset) {
 // ----- //
 
 #define vsync_wrap_target 0
-#define vsync_wrap 11
+#define vsync_wrap 13
 #define vsync_pio_version 0
 
 static __pio_const uint16_t vsync_program_instructions[] = {
@@ -67,21 +67,23 @@ static __pio_const uint16_t vsync_program_instructions[] = {
     0x20c0, //  1: wait   1 irq, 0
     0xc001, //  2: irq    nowait 1
     0x0041, //  3: jmp    x--, 1
-    0x20c0, //  4: wait   1 irq, 0
-    0xd802, //  5: irq    nowait 2        side 1
-    0xf843, //  6: set    y, 3            side 1
-    0x38c0, //  7: wait   1 irq, 0        side 1
-    0x1887, //  8: jmp    y--, 7          side 1
-    0xf056, //  9: set    y, 22           side 0
-    0x20c0, // 10: wait   1 irq, 0
-    0x008a, // 11: jmp    y--, 10
+    0xe043, //  4: set    y, 3
+    0x20c0, //  5: wait   1 irq, 0
+    0x0085, //  6: jmp    y--, 5
+    0xd002, //  7: irq    nowait 2        side 0
+    0xf045, //  8: set    y, 5            side 0
+    0x30c0, //  9: wait   1 irq, 0        side 0
+    0x1089, // 10: jmp    y--, 9          side 0
+    0xf85b, // 11: set    y, 27           side 1
+    0x20c0, // 12: wait   1 irq, 0
+    0x008c, // 13: jmp    y--, 12
             //     .wrap
 };
 
 #if !PICO_NO_HARDWARE
 static __pio_const struct pio_program vsync_program = {
     .instructions = vsync_program_instructions,
-    .length = 12,
+    .length = 14,
     .origin = -1,
     .pio_version = vsync_pio_version,
 #if PICO_PIO_VERSION > 0
@@ -109,11 +111,11 @@ static __pio_const uint16_t rgb_program_instructions[] = {
             //     .wrap_target
     0xa003, //  0: mov    pins, null
     0x20c1, //  1: wait   1 irq, 1
-    0xe02e, //  2: set    x, 14
+    0xa026, //  2: mov    x, isr
     0xb203, //  3: mov    pins, null             [18]
     0x0043, //  4: jmp    x--, 3
-    0xbf22, //  5: mov    x, y                   [31]
-    0x6106, //  6: out    pins, 6                [1]
+    0xa022, //  5: mov    x, y
+    0x6006, //  6: out    pins, 6
     0x6062, //  7: out    null, 2
     0x0046, //  8: jmp    x--, 6
             //     .wrap
@@ -137,46 +139,6 @@ static inline pio_sm_config rgb_program_get_default_config(uint offset) {
 }
 #endif
 
-// ----- //
-// rgb3x //
-// ----- //
-
-#define rgb3x_wrap_target 0
-#define rgb3x_wrap 8
-#define rgb3x_pio_version 0
-
-static __pio_const uint16_t rgb3x_program_instructions[] = {
-            //     .wrap_target
-    0xa003, //  0: mov    pins, null
-    0x20c1, //  1: wait   1 irq, 1
-    0xe028, //  2: set    x, 8
-    0xb203, //  3: mov    pins, null             [18]
-    0x0043, //  4: jmp    x--, 3
-    0xb722, //  5: mov    x, y                   [23]
-    0x6306, //  6: out    pins, 6                [3]
-    0x6062, //  7: out    null, 2
-    0x0046, //  8: jmp    x--, 6
-            //     .wrap
-};
-
-#if !PICO_NO_HARDWARE
-static __pio_const struct pio_program rgb3x_program = {
-    .instructions = rgb3x_program_instructions,
-    .length = 9,
-    .origin = -1,
-    .pio_version = rgb3x_pio_version,
-#if PICO_PIO_VERSION > 0
-    .used_gpio_ranges = 0x0
-#endif
-};
-
-static inline pio_sm_config rgb3x_program_get_default_config(uint offset) {
-    pio_sm_config c = pio_get_default_sm_config();
-    sm_config_set_wrap(&c, offset + rgb3x_wrap_target, offset + rgb3x_wrap);
-    return c;
-}
-#endif
-
 // ---- //
 // rgb8 //
 // ---- //
@@ -189,11 +151,11 @@ static __pio_const uint16_t rgb8_program_instructions[] = {
             //     .wrap_target
     0xa003, //  0: mov    pins, null
     0x20c1, //  1: wait   1 irq, 1
-    0xe02e, //  2: set    x, 14
+    0xa026, //  2: mov    x, isr
     0xb203, //  3: mov    pins, null             [18]
     0x0043, //  4: jmp    x--, 3
-    0xbf22, //  5: mov    x, y                   [31]
-    0x6208, //  6: out    pins, 8                [2]
+    0xa022, //  5: mov    x, y
+    0x6108, //  6: out    pins, 8                [1]
     0x0046, //  7: jmp    x--, 6
             //     .wrap
 };
@@ -212,45 +174,6 @@ static __pio_const struct pio_program rgb8_program = {
 static inline pio_sm_config rgb8_program_get_default_config(uint offset) {
     pio_sm_config c = pio_get_default_sm_config();
     sm_config_set_wrap(&c, offset + rgb8_wrap_target, offset + rgb8_wrap);
-    return c;
-}
-#endif
-
-// ------- //
-// rgb8_3x //
-// ------- //
-
-#define rgb8_3x_wrap_target 0
-#define rgb8_3x_wrap 7
-#define rgb8_3x_pio_version 0
-
-static __pio_const uint16_t rgb8_3x_program_instructions[] = {
-            //     .wrap_target
-    0xa003, //  0: mov    pins, null
-    0x20c1, //  1: wait   1 irq, 1
-    0xe028, //  2: set    x, 8
-    0xb203, //  3: mov    pins, null             [18]
-    0x0043, //  4: jmp    x--, 3
-    0xb722, //  5: mov    x, y                   [23]
-    0x6408, //  6: out    pins, 8                [4]
-    0x0046, //  7: jmp    x--, 6
-            //     .wrap
-};
-
-#if !PICO_NO_HARDWARE
-static __pio_const struct pio_program rgb8_3x_program = {
-    .instructions = rgb8_3x_program_instructions,
-    .length = 8,
-    .origin = -1,
-    .pio_version = rgb8_3x_pio_version,
-#if PICO_PIO_VERSION > 0
-    .used_gpio_ranges = 0x0
-#endif
-};
-
-static inline pio_sm_config rgb8_3x_program_get_default_config(uint offset) {
-    pio_sm_config c = pio_get_default_sm_config();
-    sm_config_set_wrap(&c, offset + rgb8_3x_wrap_target, offset + rgb8_3x_wrap);
     return c;
 }
 #endif

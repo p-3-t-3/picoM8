@@ -6,8 +6,9 @@ kernel=kernel8-32-vga222.img
 enable_dpi_lcd=1
 display_default_lcd=1
 dpi_group=2
-dpi_mode=9
-# RGB888 transport, RGB order, standard DMT 800x600 positive H/V sync.
+dpi_mode=16
+# RGB888 transport, RGB order, standard DMT 1024x768 negative H/V sync.
+# Polarity overrides stay clear, preserving the selected mode's defaults.
 # Only the top two bits of each colour are physically connected.
 dpi_output_format=0x17
 # BCM: V=2, H=3, B=10/11, G=18/19, R=26/27 (weaker/stronger).

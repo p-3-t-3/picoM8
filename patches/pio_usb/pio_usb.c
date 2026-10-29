@@ -463,6 +463,37 @@ void pio_usb_bus_init(pio_port_t *pp, const pio_usb_configuration_t *c,
 // Application API
 //--------------------------------------------------------------------+
 
+// Called on the host core after its SOF timer has been cancelled. Release
+// only this bus's resources; VGA uses the other PIO and DMA channel.
+void picom8_pio_usb_bus_deinit(pio_port_t *pp, root_port_t *root) {
+  if (!root->initialized) return;
+  root->initialized = false;
+  pio_sm_set_enabled(pp->pio_usb_tx, pp->sm_tx, false);
+  pio_sm_set_enabled(pp->pio_usb_rx, pp->sm_rx, false);
+  pio_sm_set_enabled(pp->pio_usb_rx, pp->sm_eop, false);
+  dma_channel_abort(pp->tx_ch);
+  dma_channel_unclaim(pp->tx_ch);
+  pio_sm_clear_fifos(pp->pio_usb_tx, pp->sm_tx);
+  pio_sm_clear_fifos(pp->pio_usb_rx, pp->sm_rx);
+  pio_sm_clear_fifos(pp->pio_usb_rx, pp->sm_eop);
+  pio_remove_program(pp->pio_usb_tx, pp->fs_tx_program, pp->offset_tx);
+  pio_remove_program(pp->pio_usb_rx, pp->debug_pin_rx < 0
+      ? &usb_nrzi_decoder_program : &usb_nrzi_decoder_debug_program,
+      pp->offset_rx);
+  pio_remove_program(pp->pio_usb_rx, pp->debug_pin_eop < 0
+      ? &usb_edge_detector_program : &usb_edge_detector_debug_program,
+      pp->offset_eop);
+  pio_sm_unclaim(pp->pio_usb_tx, pp->sm_tx);
+  pio_sm_unclaim(pp->pio_usb_rx, pp->sm_rx);
+  pio_sm_unclaim(pp->pio_usb_rx, pp->sm_eop);
+  gpio_deinit(root->pin_dp);
+  gpio_deinit(root->pin_dm);
+  memset(pio_usb_device, 0, sizeof(pio_usb_device));
+  memset(pio_usb_ep_pool, 0, sizeof(pio_usb_ep_pool));
+  memset(pio_usb_root_port, 0, sizeof(pio_usb_root_port));
+  memset(pp, 0, sizeof(*pp));
+}
+
 endpoint_t *pio_usb_get_endpoint(usb_device_t *device, uint8_t idx) {
   uint8_t ep_id = device->endpoint_id[idx];
   if (ep_id == 0) {

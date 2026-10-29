@@ -99,6 +99,7 @@ EXTRAINCLUDE := -I src -I src/compat -I $(P) -I $(P)/core -I $(P)/cpu/z80 \
 #   filename/path buffers and directory lists sized for Pi memory.
 DEFINE += -DNDEBUG \
 	-DPICOM8_ENABLE_AUDIO=1 -DPICOM8_ENABLE_TAPE=1 \
+	-DPICOM8_ENABLE_SCANLINES=1 \
 	$(VIDEO_DEFINE) \
 	-DSD_FILE_NAME_MAX=256 -DSD_FILE_PATH_MAX=320 \
 	-DSD_FILE_LIST_MAX=512 \

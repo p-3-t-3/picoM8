@@ -7,7 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { ITEM_COUNT = 40, TOTAL_COUNT = ITEM_COUNT + 2, MAX_FRAMES = 2048 };
+enum { ITEM_COUNT = 40, TOTAL_COUNT = ITEM_COUNT + 2 + PICOM8_ENABLE_SCANLINES,
+       MAX_FRAMES = 2048 };
 static uint8_t fb[VGA_FB_H][VGA_FB_W];
 static uint8_t header[40][VGA_FB_W];
 static uint32_t frames, snapshots[MAX_FRAMES];
@@ -22,6 +23,15 @@ uint8_t (*vga_framebuffer(void))[VGA_FB_W] { return fb; }
 uint32_t picom8_perf_fps_x10(void) { return 500; }
 uint32_t picom8_perf_load_percent(void) { return 42; }
 void vga_menu_view(int active) { menu_active = active; }
+#if PICOM8_ENABLE_SCANLINES
+static int scanlines_enabled, scanlines_changes;
+int vga_get_scanlines(void) { return scanlines_enabled; }
+void vga_set_scanlines(int enabled) {
+    assert(menu_active);
+    scanlines_enabled = enabled != 0;
+    ++scanlines_changes;
+}
+#endif
 void usb_keyboard_host_task(void) {}
 
 uint32_t vga_frame_count(void) {
@@ -82,7 +92,10 @@ static void list_row(int index, char *line, size_t size, void *ctx) {
     ++row_calls;
     if (index > largest_row) largest_row = index;
     const char *label = index < ITEM_COUNT ? labels[index]
-        : index == ITEM_COUNT ? "Reset" : "Restart picoM8";
+#if PICOM8_ENABLE_SCANLINES
+        : index == ITEM_COUNT ? "Scanlines"
+#endif
+        : index == TOTAL_COUNT - 2 ? "Reset" : "Restart picoM8";
     snprintf(line, size, "%s", label);
 }
 
@@ -103,7 +116,7 @@ static void press(uint8_t usage) {
 }
 static void scroll_to_late_item(void) {
     // Up from the first row wraps to the last, then scrolls upward.
-    for (int i = 0; i < 7; ++i) press(HID_UP);
+    for (int i = 0; i < TOTAL_COUNT - 35; ++i) press(HID_UP);
     press(HID_ENTER);
 }
 
@@ -123,7 +136,7 @@ int main(void) {
     press(HID_ESC);
     assert(menu_run_machine(&small_machine) == MENU_EXIT_RESUME);
     assert(!menu_active && selected_item == -1);
-    assert(fb[189][8] == VGA_RGB4(3, 2, 0)); // final row, not the footer
+    assert(fb[189 + 20 * PICOM8_ENABLE_SCANLINES][8] == VGA_RGB4(3, 2, 0));
 
     reset();
     scroll_to_late_item();
@@ -183,5 +196,27 @@ int main(void) {
     assert(menu_select_list("List test", "Item", TOTAL_COUNT, 999,
                             list_row, NULL, MENU_FLAG_CANCEL) == MENU_NONE);
     assert(row_calls == 9 && largest_row == 8);
+#if PICOM8_ENABLE_SCANLINES
+    // The shared display option is available in each computer's own menu.
+    const char *names[] = { "Ondra", "PMD 85", "MSX1", "SORD M5" };
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        small_machine.name = names[i];
+        scanlines_enabled = scanlines_changes = 0;
+        reset();
+        press(HID_UP); press(HID_UP); press(HID_UP); // Scanlines before Reset/Restart.
+        press(HID_ENTER); press(HID_ESC);
+        assert(menu_run_machine(&small_machine) == MENU_EXIT_RESUME);
+        assert(scanlines_enabled && scanlines_changes == 1 && !menu_active);
+        reset(); press(HID_ESC);
+        assert(menu_run_machine(&small_machine) == MENU_EXIT_RESUME);
+        assert(scanlines_enabled && scanlines_changes == 1); // Reopening preserves On.
+        reset();
+        press(HID_UP); press(HID_UP); press(HID_UP);
+        press(HID_ENTER); press(HID_ESC);
+        assert(menu_run_machine(&small_machine) == MENU_EXIT_RESUME);
+        assert(!scanlines_enabled && scanlines_changes == 2 && !menu_active);
+    }
+    puts("PASS: Scanlines On/Off in all four runtime menus, with state retained on reopen");
+#endif
     puts("PASS: compact shared viewport, long-menu scrolling, wraparound, partial redraw and submenu restoration");
 }
