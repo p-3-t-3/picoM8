@@ -3,7 +3,7 @@
 #include <string.h>
 
 static const char *const board_names[] = {
-    "Empty", "JPR-1", "AND-1", "REM-1/A", "DSM-1", "RAM-1", "REM-1/B"
+    "prázdný", "JPR-1", "AND-1", "REM-1/A", "DSM-1", "RAM-1", "REM-1/B"
 };
 
 static int has_zero(const void *data, size_t size) {
@@ -13,7 +13,7 @@ static int has_zero(const void *data, size_t size) {
 }
 
 const char *sapi1_board_name(unsigned board) {
-    return board < SAPI1_BOARD_COUNT ? board_names[board] : "Invalid";
+    return board < SAPI1_BOARD_COUNT ? board_names[board] : "neplatná";
 }
 
 int sapi1_board_present(const sapi1_config_t *c, unsigned board) {
@@ -63,22 +63,22 @@ int sapi1_config_validate(const sapi1_config_t *c, char *error, size_t size) {
     if (size) error[0] = 0;
     for (unsigned i = 0; i < SAPI1_SLOTS; ++i) {
         unsigned board = c->slots[i];
-        if (board >= SAPI1_BOARD_COUNT) FAIL("Unknown board in slot");
+        if (board >= SAPI1_BOARD_COUNT) FAIL("Neznámá deska ve slotu");
         if (board && seen[board]++) FAIL("A board occupies two slots");
     }
-    if (!seen[SAPI1_JPR]) FAIL("Install the JPR-1 CPU board");
+    if (!seen[SAPI1_JPR]) FAIL("Osaďte procesorovou desku JPR-1");
     if (c->keyboard_consul > 1 || c->jpr_ram > 1 || c->jpr_rom_8k > 1)
-        FAIL("Invalid JPR-1 settings");
+        FAIL("Neplatné nastavení JPR-1");
     if (c->ram_kb > 48 || c->ram_jumpers > 3)
-        FAIL("Invalid RAM-1 settings");
+        FAIL("Neplatné nastavení RAM-1");
     if (c->dsm_base < 0x10 || c->dsm_base > 0x1c || (c->dsm_base & 3))
         FAIL("DSM-1 base must be 10/14/18/1C");
     for (unsigned i = 0; i < 5; ++i) {
         if (c->rom[i].source > SAPI1_ROM_SD ||
             !has_zero(c->rom[i].path, sizeof c->rom[i].path))
-            FAIL("Invalid ROM selection");
+            FAIL("Neplatný výběr ROM");
         if (c->rom[i].source == SAPI1_ROM_SD && !c->rom[i].path[0])
-            FAIL("Select a ROM file");
+            FAIL("Vyberte soubor ROM");
     }
     CLAIM(0x2400, 0x33ff, SAPI1_JPR);
     int boot_rom = 0;
@@ -94,7 +94,7 @@ int sapi1_config_validate(const sapi1_config_t *c, char *error, size_t size) {
         if (r->ram_kb > 8 || r->ram_window > 7 || r->eprom_2716 > 1 ||
             r->window[0] > 7 || r->window[1] > 7 ||
             r->enabled[0] > 1 || r->enabled[1] > 1)
-            FAIL("Invalid REM-1 settings");
+            FAIL("Neplatné nastavení REM-1");
         if (!seen[board]) continue;
         if (r->ram_kb) {
             unsigned base = r->ram_window * 0x2000u;

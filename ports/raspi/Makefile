@@ -68,7 +68,7 @@ PICOM8_CPP := \
 	machines/sordm5/sordm5_storage.cpp \
 	machines/msx1/msx1_storage.cpp \
 	machines/sapi1/sapi1_storage.cpp \
-	platform/sd_files.cpp
+	platform/sd_files.cpp platform/settings.cpp
 
 # --- raspiM8's own platform layer ---------------------------------------
 LOCAL_C   := libc_extra.c

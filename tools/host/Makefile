@@ -95,10 +95,10 @@ test-sapi1: sapi1_test
 sapi1_storage_test: sapi1_storage_test.cpp $(SAPI1_OBJS) \
                     .sapi1-test/machines/sapi1/sapi1_menu.o \
                     $(SRC)/machines/sapi1/sapi1_storage.cpp $(SRC)/platform/sd_files.cpp \
-                    ondra_test_support.h
+                    settings_stub.c ondra_test_support.h
 	$(CXX) -I../../ports/raspi/src/compat $(CFLAGS) -I$(SRC) -Iraspi_stubs -std=c++11 \
 		-o $@ sapi1_storage_test.cpp $(SRC)/machines/sapi1/sapi1_storage.cpp \
-		$(SRC)/platform/sd_files.cpp $(SAPI1_OBJS) .sapi1-test/machines/sapi1/sapi1_menu.o
+		$(SRC)/platform/sd_files.cpp settings_stub.c $(SAPI1_OBJS) .sapi1-test/machines/sapi1/sapi1_menu.o
 
 test-sapi1-storage: sapi1_storage_test
 	./sapi1_storage_test "$(SAPI1_REFERENCE)"
@@ -278,9 +278,9 @@ test-rgb222-vga: rgb222_vga_test rgb222_scanlines_test
 	./rgb222_vga_test
 	./rgb222_scanlines_test
 
-boot_media_test: boot_media_test.c $(SRC)/platform/boot_media.c \
+boot_media_test: boot_media_test.c $(SRC)/platform/boot_media.c settings_stub.c \
                  $(SRC)/platform/boot_media.h $(SRC)/platform/menu.h $(SRC)/platform/sd_files.h
-	$(CC) $(CFLAGS) -o $@ boot_media_test.c $(SRC)/platform/boot_media.c
+	$(CC) $(CFLAGS) -o $@ boot_media_test.c $(SRC)/platform/boot_media.c settings_stub.c
 
 test-boot-media: boot_media_test
 	./boot_media_test
@@ -326,7 +326,7 @@ PMD85_TEST_C := host_main.c $(SRC)/core/machine_ram.c $(SRC)/core/video.c \
     $(SRC)/cpu/i8080/i8080_core.c $(SRC)/platform/usb_keyboard_input.c \
     $(SRC)/machines/pmd85/pmd85_machine.c $(SRC)/machines/pmd85/pmd85_menu.c \
     $(SRC)/machines/pmd85/pmd85_keyboard.c $(SRC)/machines/pmd85/pmd85_video.c \
-    $(SRC)/machines/pmd85/rom_monit1.c
+    $(SRC)/machines/pmd85/rom_monit1.c settings_stub.c
 PMD85_TEST_CPP := $(SRC)/machines/pmd85/pmd85_storage.cpp \
     $(SRC)/machines/pmd85/pmd85_module.cpp $(SRC)/machines/pmd85/pmd85_tape.cpp
 PMD85_TEST_FLAGS := $(CFLAGS) -DPICOM8_PMD85_MODEL_TEST -DPICOM8_ENABLE_AUDIO=1
@@ -350,10 +350,10 @@ pmd85_model_test: $(PMD85_TEST_C) $(PMD85_TEST_CPP) \
 test-pmd85: pmd85_model_test
 	./pmd85_model_test "$(PMD85_REFERENCE)"
 
-ondra_menu_test: ondra_menu_test.c $(SRC)/machines/ondra/ondra_menu.c \
+ondra_menu_test: ondra_menu_test.c $(SRC)/machines/ondra/ondra_menu.c settings_stub.c \
                  $(SRC)/core/machine.h $(SRC)/machines/ondra/ondra_snapshot.h
 	$(CC) -I../../ports/raspi/src/compat $(CFLAGS) -I$(SRC) -Wno-unused-parameter \
-		-o $@ ondra_menu_test.c $(SRC)/machines/ondra/ondra_menu.c
+		-o $@ ondra_menu_test.c $(SRC)/machines/ondra/ondra_menu.c settings_stub.c
 
 test-ondra-menu: ondra_menu_test
 	./ondra_menu_test

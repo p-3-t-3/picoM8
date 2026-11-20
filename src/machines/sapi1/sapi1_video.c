@@ -10,7 +10,7 @@ static const uint8_t monitor_colors[SAPI1_MONITOR_COUNT] = {
     VGA_RGB4(3, 3, 3), VGA_RGB4(0, 3, 0), VGA_RGB4(3, 2, 0)
 };
 static const char *const monitor_color_names[SAPI1_MONITOR_COUNT] = {
-    "White", "Green", "Amber"
+    "bílý", "zelený", "jantarový"
 };
 
 int sapi1_monitor_color_get(void) { return monitor_color_index; }

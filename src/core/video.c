@@ -88,6 +88,16 @@ int video_init(const video_source_t *source) {
     return 1;
 }
 
+void video_release(void) {
+    src = NULL;
+    ready_slot = -1;
+    read_slot = -1;
+    for (int i = 0; i < 2; ++i) {
+        free(slot[i]);
+        slot[i] = NULL;
+    }
+}
+
 void video_publish(void) {
     if (!src) return;
 

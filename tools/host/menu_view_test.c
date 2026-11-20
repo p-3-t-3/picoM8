@@ -46,8 +46,8 @@ uint32_t vga_frame_count(void) {
             ++pixels;
         }
     }
-    assert(pixels == 17 && top >= 49 && top <= 209);
-    assert((top - 49) % 20 == 0);
+    assert(pixels == 13 && top >= 51 && top <= 211);
+    assert((top - 51) % 16 == 0);
     for (int y = 226; y < 236; ++y) assert(fb[y][8] == C_BG);
     for (int x = 8; x < VGA_FB_W - 8; ++x) assert(fb[236][x] == C_ACCENT);
     if (check_header) {
@@ -148,7 +148,7 @@ int main(void) {
     press(HID_ESC);
     assert(menu_run_machine(&small_machine) == MENU_EXIT_RESUME);
     assert(!menu_active && selected_item == -1);
-    assert(fb[189 + 20 * PICOM8_ENABLE_SCANLINES][8] == VGA_RGB4(3, 2, 0));
+    assert(fb[163 + 16 * PICOM8_ENABLE_SCANLINES][8] == VGA_RGB4(3, 2, 0));
 
     reset();
     scroll_to_late_item();
@@ -169,7 +169,7 @@ int main(void) {
     press(HID_ENTER);
     assert(menu_select_list("List test", "Item", TOTAL_COUNT, 0,
                             list_row, NULL, MENU_FLAG_CANCEL) == 1);
-    assert(row_calls == 11 && largest_row == 8);
+    assert(row_calls == 13 && largest_row == 10);
 
     // Reset/restart remain reachable after a long list and cancellation
     // restores the runtime viewport even after a submenu overwrote it.
@@ -207,7 +207,7 @@ int main(void) {
     press(HID_ESC);
     assert(menu_select_list("List test", "Item", TOTAL_COUNT, 999,
                             list_row, NULL, MENU_FLAG_CANCEL) == MENU_NONE);
-    assert(row_calls == 9 && largest_row == 8);
+    assert(row_calls == 11 && largest_row == 10);
 #if PICOM8_ENABLE_SCANLINES
     // The shared display option is available in each computer's own menu.
     const char *names[] = { "Ondra", "PMD 85", "MSX1", "SORD M5" };

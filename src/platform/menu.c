@@ -97,7 +97,8 @@ static int boot_skip_held(void) {
 static int wait_boot_frames(int frames) {
     for (int i = 0; i < frames; ++i) {
         wait_frame_pump();
-        if (menu_control_held() || boot_skip_held())
+        // if (menu_control_held() || boot_skip_held())
+        if (boot_skip_held())
             return 1;
     }
     return 0;
@@ -361,8 +362,8 @@ static int navigate(int count, int selected, menu_draw_fn draw, void *ctx,
 // ---------------------------------------------------------------------
 enum {
     MENU_Y0 = 54,
-    MENU_ROW_H = 20,
-    MENU_ROW_BOX_H = 18,
+    MENU_ROW_H = 16,
+    MENU_ROW_BOX_H = 13,
     MENU_CONTENT_Y = MENU_Y0 - 7,
     MENU_FOOTER_Y = VGA_FB_H - 20,
     MENU_VISIBLE_ROWS = (MENU_FOOTER_Y - MENU_Y0) / MENU_ROW_H

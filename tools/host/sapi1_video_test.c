@@ -11,7 +11,7 @@ sapi1_state_t *sapi1 = &state;
 
 int main(void) {
     static const uint8_t expected[] = {VGA_RGB4(3, 3, 3), VGA_RGB4(0, 3, 0), VGA_RGB4(3, 2, 0)};
-    static const char *const names[] = {"White", "Green", "Amber"};
+    static const char *const names[] = {"bílý", "zelený", "jantarový"};
     assert(sapi1_monitor_color_get() == SAPI1_MONITOR_GREEN);
     sapi1_monitor_color_set(-1); sapi1_monitor_color_set(SAPI1_MONITOR_COUNT);
     assert(sapi1_monitor_color_get() == SAPI1_MONITOR_GREEN);

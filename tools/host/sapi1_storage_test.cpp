@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
     i8080_state_t cpu = {}; i8080_get_state(&cpu);
     sapi1_config_t before = sapi1->config;
     sapi1_menu.open();
-    int screen = item_id("Screen");
+    int screen = item_id("Obraz");
     int initial_color = sapi1_monitor_color_get();
     for (int i = 1; i <= SAPI1_MONITOR_COUNT; ++i) {
         assert(sapi1_menu.select(screen) == MACHINE_MENU_STAY);
@@ -84,26 +84,26 @@ int main(int argc, char **argv) {
     sapi1_menu.open();
     sapi1->pending.rem[0].ram_window = 0;
     unsigned old_messages = messages;
-    assert(sapi1_menu.select(item_id("Apply and reset")) == MACHINE_MENU_STAY && messages == old_messages + 1);
+    assert(sapi1_menu.select(item_id("Použít změny")) == MACHINE_MENU_STAY && messages == old_messages + 1);
     preserved(before, cpu);
     sapi1_menu.cancel();
     assert(!memcmp(&sapi1->pending, &before, sizeof before));
 
     sapi1_menu.open();
-    run_menu(item_id("Preset"), {{"SAPI-1 preset", SAPI1_ZPS2}});
+    run_menu(item_id("Sestava"), {{"SAPI-1 sestava", SAPI1_ZPS2}});
     assert(!memcmp(&sapi1->config, &before, sizeof before));
-    assert(sapi1_menu.select(item_id("Apply and reset")) == MACHINE_MENU_RESET);
+    assert(sapi1_menu.select(item_id("Použít změny")) == MACHINE_MENU_RESET);
     sapi1_bus_reset(0); assert(machine_ram[0x4000] == 0);
     sapi1_menu.open();
-    run_menu(item_id("Keyboard"), {{"SAPI-1 keyboard", 1}});
+    run_menu(item_id("Klávesnice"), {{"SAPI-1 klávesnice", 1}});
     assert(sapi1->pending.keyboard_consul && !sapi1->config.keyboard_consul);
     sapi1_menu.cancel(); assert(!sapi1->pending.keyboard_consul);
     sapi1_menu.open();
-    run_menu(item_id("Slots"), {{"SAPI-1 slots", 6}, {"SAPI-1 slot X7", 0},
-                 {"Installed board", SAPI1_AND}, {"SAPI-1 slot X7", -1},
-                 {"SAPI-1 slots", -1}});
+    run_menu(item_id("Sloty"), {{"SAPI-1 sloty", 6}, {"SAPI-1 slot X7", 0},
+                 {"Osazená deska", SAPI1_AND}, {"SAPI-1 slot X7", -1},
+                 {"SAPI-1 sloty", -1}});
     assert(sapi1->pending.slots[6] == SAPI1_AND && !sapi1->pending.slots[1]);
-    assert(sapi1_menu.select(item_id("Apply and reset")) == MACHINE_MENU_RESET);
+    assert(sapi1_menu.select(item_id("Použít změny")) == MACHINE_MENU_RESET);
     sapi1_bus_reset(0);
 
     /* Missing, oversized and partially readable ROMs never alter the live machine. */
@@ -150,17 +150,20 @@ int main(int argc, char **argv) {
     assert(sapi1_storage_mount("") && !sapi1->tape.read);
     assert(!sapi1_machine.tape_status(&tape_status));
 
-    /* Saving active configuration does not accidentally persist pending edits. */
+    /* Applying remembers the active setup; edits left by Esc are not saved. */
     sapi1_menu.open(); sapi1->pending.keyboard_consul ^= 1;
-    assert(sapi1_menu.select(item_id("Save active setup to SD")) == MACHINE_MENU_STAY);
+    uint8_t applied_keyboard = sapi1->pending.keyboard_consul;
+    assert(sapi1_menu.select(item_id("Použít změny")) == MACHINE_MENU_RESET);
+    sapi1_menu.open(); sapi1->pending.keyboard_consul ^= 1; sapi1_menu.cancel();
     assert(sapi1_storage_load_config(&loaded));
     assert(!memcmp(&loaded, &sapi1->config, sizeof loaded));
-    events = {{"SAPI-1 configuration", -1}}; event_index = 0;
+    assert(loaded.keyboard_consul == applied_keyboard);
+    events = {{"SAPI-1 nastavení", -1}}; event_index = 0;
     assert(!sapi1_menu_prepare() && !sapi1 && event_index == events.size());
-    events = {{"SAPI-1 configuration", 3}}; event_index = 0;
+    events = {{"SAPI-1 nastavení", 3}}; event_index = 0;
     assert(sapi1_menu_prepare() && sapi1 && event_index == events.size());
     assert(!memcmp(&loaded, &sapi1->config, sizeof loaded));
     sapi1_release(); assert(!sapi1);
-    puts("SAPI-1: nested menus, pending/apply/cancel, ROM failures, SD tape and saved setup passed");
+    puts("SAPI-1: nested menus, pending/apply/cancel, ROM failures, SD tape and remembered setup passed");
     return 0;
 }

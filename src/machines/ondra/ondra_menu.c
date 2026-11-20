@@ -10,10 +10,12 @@
 #include "../../platform/fb_draw.h"
 #include "../../platform/menu.h"
 #include "../../platform/sd_files.h"
+#include "../../platform/settings.h"
 #include "../../platform/vga.h"
 
 #include "pico/time.h"
 #include <stdio.h>
+#include <string.h>
 
 // Potvrzený stav, podle kterého stroj běží.
 static volatile int selected_profile;
@@ -23,7 +25,7 @@ static char selected_tape_name[32];
 static char selected_tape_path[SD_FILE_PATH_MAX];
 static char snapshot_rom_name[48];
 
-// Rozpracovaný stav menu; platí až po „Uložit změny“.
+// Rozpracovaný stav menu; platí až po „Použít změny“.
 static int pending_profile;
 static int pending_bin_dirty;
 static int pending_bin_cleared;
@@ -54,15 +56,33 @@ static int select_rom(int default_index, unsigned flags) {
                             rom_row, NULL, flags);
 }
 
+#define ROM_SETTING "ondra.rom"
+
+// The EPROM pair is remembered by name: indices move when SD files change.
+static int remembered_rom(void) {
+    char name[48];
+    if (!picom8_setting_get(ROM_SETTING, name, sizeof name) || !name[0])
+        return ondra_rom_default_profile();
+    for (int i = 0; i < ondra_rom_profile_count(); ++i)
+        if (!strcmp(ondra_rom_profile_get(i)->name, name)) return i;
+    return ondra_rom_default_profile();
+}
+
+static void remember_rom(int index) {
+    if (index >= 0) picom8_setting_set(ROM_SETTING, ondra_rom_profile_get(index)->name);
+}
+
 int ondra_menu_prepare(void) {
     menu_set_subtitle("Ondra SPO 186");
-    int selected = select_rom(ondra_rom_default_profile(),
-                              MENU_FLAG_AUTOBOOT);
+    ondra_rom_profiles_init();
+    int selected = select_rom(remembered_rom(), MENU_FLAG_CANCEL);
+    if (selected < 0) return 0;
     if (!ondra_rom_profile_prepare(selected)) {
         menu_message("EPROM nelze načíst:", ondra_rom_profile_last_error());
         ondra_rom_profile_prepare(-1);
         selected = -1;
     }
+    remember_rom(selected);
     selected_profile = selected;
     vga_resync();
     return 1;
@@ -102,7 +122,7 @@ static void bin_row(int index, char *line, size_t line_size, void *ctx) {
 static void tape_row(int index, char *line, size_t line_size, void *ctx) {
     int has_stop = *(const int *)ctx;
     if (has_stop && index == 0) {
-        snprintf(line, line_size, "STOP TAPE");
+        snprintf(line, line_size, "-- zastavit kazetu");
         return;
     }
     index -= has_stop;
@@ -116,11 +136,11 @@ static void tape_row(int index, char *line, size_t line_size, void *ctx) {
 enum {
     ITEM_ROM = 0,
     ITEM_BIN,
+    ITEM_APPLY,
     ITEM_TAPE,
-    ITEM_SAVE,
-    ITEM_MONITOR,
-    ITEM_NMI,
-    ITEM_SNAPSHOT
+    ITEM_SNAPSHOT,
+    ITEM_SCREEN,
+    ITEM_NMI
 };
 
 static const char *detail_rom(void) {
@@ -149,13 +169,19 @@ static const char *detail_tape(void) {
     return detail;
 }
 
-static const char *detail_monitor(void) {
+static const char *detail_apply(void) {
+    if (pending_profile != selected_profile) return "s resetem";
+    if (pending_bin_dirty || pending_bin_cleared) return "bez resetu";
+    return "beze změn";
+}
+
+static const char *detail_screen(void) {
     return ondra_monitor_color_name(ondra_monitor_color_get());
 }
 
 static const char *detail_snapshot(void) { return "Uložit / načíst stav"; }
 
-static uint8_t swatch_monitor(void) {
+static uint8_t swatch_screen(void) {
     switch (ondra_monitor_color_get()) {
     case ONDRA_MONITOR_GREEN: return VGA_RGB4(0, 3, 1);
     case ONDRA_MONITOR_AMBER: return VGA_RGB4(3, 2, 0);
@@ -165,13 +191,13 @@ static uint8_t swatch_monitor(void) {
 }
 
 static const machine_menu_item_t items[] = {
-    [ITEM_ROM]     = { "EPROM", detail_rom, NULL },
-    [ITEM_BIN]     = { "BIN", detail_bin, NULL },
-    [ITEM_TAPE]    = { "TAPE", detail_tape, NULL },
-    [ITEM_SAVE]    = { "Uložit změny", NULL, NULL },
-    [ITEM_MONITOR] = { "Monitor", detail_monitor, swatch_monitor },
-    [ITEM_NMI]     = { "NMI", NULL, NULL },
+    [ITEM_ROM]      = { "EPROM", detail_rom, NULL },
+    [ITEM_BIN]      = { "BIN", detail_bin, NULL },
+    [ITEM_APPLY]    = { "Použít změny", detail_apply, NULL },
+    [ITEM_TAPE]     = { "Kazeta", detail_tape, NULL },
     [ITEM_SNAPSHOT] = { "Snapshot", detail_snapshot, NULL },
+    [ITEM_SCREEN]   = { "Obraz", detail_screen, swatch_screen },
+    [ITEM_NMI]      = { "NMI", NULL, NULL },
 };
 
 static void menu_open(void) {
@@ -282,7 +308,7 @@ static machine_menu_result_t choose_tape(void) {
     return MACHINE_MENU_RESUME;
 }
 
-static machine_menu_result_t save_changes(void) {
+static machine_menu_result_t apply_changes(void) {
     int rom_changed = pending_profile != selected_profile;
     if (rom_changed) {
         if (!ondra_rom_profile_prepare(pending_profile)) {
@@ -292,6 +318,7 @@ static machine_menu_result_t save_changes(void) {
         }
         ondra_tape_file_stop();
         selected_profile = pending_profile;
+        remember_rom(selected_profile);
         ondra_boot_selected();
     }
 
@@ -320,7 +347,7 @@ static machine_menu_result_t save_changes(void) {
 static void snapshot_row(int index, char *line, size_t size, void *ctx) {
     (void)ctx;
     const sd_file_entry_t *entry = index ? sd_file_browser_get(index - 1) : NULL;
-    snprintf(line, size, "%s", index ? (entry ? entry->name : "") : "Save snapshot");
+    snprintf(line, size, "%s", index ? (entry ? entry->name : "") : "Uložit snapshot");
 }
 
 static machine_menu_result_t snapshot_menu(void) {
@@ -335,24 +362,24 @@ static machine_menu_result_t snapshot_menu(void) {
         if (!choice) {
             sd_file_browser_release();
             char saved_path[SD_FILE_PATH_MAX];
-            menu_notice("Saving snapshot", ONDRA_SNAPSHOT_DIR);
+            menu_notice("Ukládám snapshot:", ONDRA_SNAPSHOT_DIR);
             if (!ondra_snapshot_save_new(saved_path, sizeof saved_path))
-                menu_message("Snapshot save failed", ondra_snapshot_error());
-            else menu_message("Snapshot saved", sd_base_name(saved_path));
+                menu_message("Snapshot nelze uložit:", ondra_snapshot_error());
+            else menu_message("Snapshot uložen:", sd_base_name(saved_path));
             continue; // Refresh the saved-file list, including the new snapshot.
         }
         const sd_file_entry_t *entry = sd_file_browser_get(choice - 1);
         if (!sd_file_entry_usable(entry)) {
-            menu_message("Cannot load snapshot", sd_file_entry_error(entry));
+            menu_message("Snapshot nelze vybrat:", sd_file_entry_error(entry));
             sd_file_browser_release();
             continue;
         }
         char path[SD_FILE_PATH_MAX];
         copy_name(path, sizeof path, entry->path);
         sd_file_browser_release();
-        menu_notice("Loading snapshot", sd_base_name(path));
+        menu_notice("Načítám snapshot:", sd_base_name(path));
         if (!ondra_snapshot_load(path)) {
-            menu_message("Snapshot load failed", ondra_snapshot_error());
+            menu_message("Snapshot nelze načíst:", ondra_snapshot_error());
             continue;
         }
         snprintf(snapshot_rom_name, sizeof snapshot_rom_name, "ESNAP %.40s", sd_base_name(path));
@@ -370,11 +397,11 @@ static machine_menu_result_t menu_select(int index) {
     case ITEM_BIN: return choose_bin();
     case ITEM_TAPE: return choose_tape();
     case ITEM_NMI: return MACHINE_MENU_NMI;
-    case ITEM_MONITOR:
+    case ITEM_SCREEN:
         ondra_monitor_color_set((ondra_monitor_color_get() + 1) %
                                 ONDRA_MONITOR_COUNT);
         return MACHINE_MENU_STAY;
-    case ITEM_SAVE: return save_changes();
+    case ITEM_APPLY: return apply_changes();
     case ITEM_SNAPSHOT: return snapshot_menu();
     default: return MACHINE_MENU_STAY;
     }
@@ -387,5 +414,4 @@ const machine_menu_t ondra_menu = {
     .select = menu_select,
     .cancel = NULL,
     .scanlines_before = ITEM_NMI,
-    .reset_before = ITEM_SNAPSHOT,
 };

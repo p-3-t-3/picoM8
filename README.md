@@ -225,7 +225,7 @@ PMD 85 opens a model selector at startup. All four models share
 Only 85-1 has a built-in monitor fallback; the other models require their
 correct-sized monitor on SD. BASIC is optional. On 85-1, type `BASIC G` to
 start it; 85-2/2A/3 start the matching module automatically. Runtime **Model**,
-**Monitor** and **ROM modul** selections apply through **Uložit změny**.
+**Monitor** and **ROM modul** selections apply through **Použít změny**.
 Changing model or monitor cold-resets on the emulation core; changing only
 the module resumes without a reset. Failed monitor reads preserve the
 previous model/image. SD monitors occupy only their own 4/8 KB heap image;
@@ -290,16 +290,29 @@ and image geometry and timing stay the same. Menus and the boot logo
 remain unfiltered. Scanlines default to Off and survive an emulated
 machine reset, but restarting/power cycling the device restores Off.
 
-Ondra's Scroll Lock menu groups media first (EPROM, BIN, TAPE, Uložit změny),
-then display options (Monitor, Scanlines), NMI and Reset, Snapshot, and finally
-Restart picoM8. PMD likewise places Uložit změny before its display options.
+All machines share the same menu rules:
+
+- After choosing a computer, its setup screens (PMD model, SAPI-1 setup,
+  Ondra EPROM pair, MSX1 BIOS and cartridge, SORD M5 monitor and cartridge)
+  wait for Enter; nothing starts by itself. Esc returns to the computer list.
+- The last computer and each computer's last setup choice are remembered on
+  the SD card (`/picom8/settings.cfg`; SAPI-1 keeps `/sapi1/setup.cfg`) and
+  preselected after a reboot or power cycle.
+- In the Scroll Lock menu, choices that need a reset or reload (model, ROMs,
+  cartridges, BIN, SAPI-1 boards) are collected and take effect on
+  **Použít změny**; its detail shows `beze změn`, `bez resetu` or `s resetem`.
+  Leaving the menu with Esc discards them. Tape, snapshot and display
+  options (Obraz, Zvětšení, Video, Scanlines) act immediately.
+- Items follow one order: setup choices, Použít změny, media (Kazeta,
+  Snapshot), display, Scanlines, machine actions (NMI), Reset and Restart
+  picoM8.
 
 Ondra supports webulator-compatible ESNAP 1.0 snapshots (`.esnap`).
 Put files in `/ondra/esnaps/` on the SD card and choose `Snapshot` in Ondra's
-Scroll Lock menu (`Uložit / načíst stav`). The submenu starts with `Save snapshot`,
+Scroll Lock menu (`Uložit / načíst stav`). The submenu starts with `Uložit snapshot`,
 followed by the saved files; select a filename to load it. Saving refreshes the
 list, and Esc returns to the main menu. Save is available even before the first
-snapshot exists. `Save snapshot` creates the first free
+snapshot exists. `Uložit snapshot` creates the first free
 `ondra-0001.esnap` through `ondra-9999.esnap` in that folder. Existing files
 are never overwritten. The previous OSN format is no longer supported.
 

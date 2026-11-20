@@ -9,8 +9,9 @@
 #include <stdio.h>
 
 enum {
-    ITEM_CART = 0,
-    ITEM_MONITOR,
+    ITEM_MONITOR = 0,
+    ITEM_CART,
+    ITEM_APPLY,
     ITEM_VIDEO,
     ITEM_ZOOM,
 };
@@ -38,6 +39,7 @@ static const boot_media_t monitor_media = {
     .entry = sordm5_monitor_entry, .release = sordm5_monitor_release,
     .active_path = sordm5_monitor_path, .load = sordm5_monitor_load,
     .last_error = sordm5_monitor_last_error,
+    .setting_key = "sordm5.monitor",
 };
 
 static int load_cart_or_basic(const char *path) {
@@ -57,14 +59,19 @@ static const boot_media_t cart_media = {
     .entry = sordm5_cart_entry, .release = sordm5_cart_release,
     .active_path = sordm5_cart_path, .load = load_cart_or_basic,
     .last_error = sordm5_cart_last_error,
+    .setting_key = "sordm5.cart",
 };
 
-static int choose_monitor(unsigned flags) {
-    return boot_media_choose(&monitor_media, flags, 0) > 0;
-}
+// Runtime choices; they take effect on "Použít změny".
+static char pending_monitor[SD_FILE_PATH_MAX];
+static char pending_cart[SD_FILE_PATH_MAX];
 
-static int choose_cart(unsigned flags) {
-    return boot_media_choose(&cart_media, flags, 0) > 0;
+// Back to the computer list. Stay in menu view and only reset the stored
+// game window: leaving the view would show the zoomed window for a moment.
+static int cancel_prepare(void) {
+    sordm5_release_vdp();
+    vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
+    return 0;
 }
 
 int sordm5_menu_prepare(void) {
@@ -72,19 +79,41 @@ int sordm5_menu_prepare(void) {
     menu_set_subtitle("SORD M5");
     if (!sordm5_alloc_vdp()) {
         menu_message("Málo RAM pro obraz:", "TMS9918A");
-        vga_menu_view(0);
-        return 0;
+        return cancel_prepare();
     }
     apply_zoom();
     sordm5_monitor_load("");
     sordm5_cart_load_builtin();
-    int ready = boot_media_choose(&monitor_media, MENU_FLAG_AUTOBOOT, 1) > 0 &&
-                boot_media_choose(&cart_media, MENU_FLAG_AUTOBOOT, 1) > 0;
+    if (boot_media_choose(&monitor_media, MENU_FLAG_CANCEL, 1) <= 0 ||
+        boot_media_choose(&cart_media, MENU_FLAG_CANCEL, 1) <= 0)
+        return cancel_prepare();
     vga_menu_view(0);
-    return ready;
+    return 1;
 }
 
-static const char *detail_cart(void) { return sordm5_cart_name(); }
+static int monitor_changed(void) {
+    return sd_name_compare(pending_monitor, sordm5_monitor_path()) != 0;
+}
+
+static int cart_changed(void) {
+    return sd_name_compare(pending_cart, sordm5_cart_path()) != 0;
+}
+
+static const char *detail_monitor(void) {
+    return monitor_changed() ? (pending_monitor[0] ? sd_base_name(pending_monitor)
+                                                   : monitor_media.builtin_label)
+                             : sordm5_monitor_name();
+}
+
+static const char *detail_cart(void) {
+    return cart_changed() ? (pending_cart[0] ? sd_base_name(pending_cart)
+                                             : cart_media.builtin_label)
+                          : sordm5_cart_name();
+}
+
+static const char *detail_apply(void) {
+    return monitor_changed() || cart_changed() ? "s resetem" : "beze změn";
+}
 
 // 4x fills XGA with the active picture; 3x includes the VDP border.
 static const char *detail_zoom(void) {
@@ -95,40 +124,55 @@ static const char *detail_zoom(void) {
 // ten počítá snímky a jeho ROM čeká 60 Hz (na PAL jde minuta ~70 s).
 static const char *detail_video(void) { return sordm5_fps_name(); }
 
-static const char *detail_monitor(void) { return sordm5_monitor_name(); }
-
 static const machine_menu_item_t items[] = {
+    [ITEM_MONITOR] = { "Monitor", detail_monitor, NULL },
     [ITEM_CART]    = { "Cartridge", detail_cart, NULL },
-    [ITEM_MONITOR] = { "Monitor ROM", detail_monitor, NULL },
+    [ITEM_APPLY]   = { "Použít změny", detail_apply, NULL },
     [ITEM_VIDEO]   = { "Video", detail_video, NULL },
     [ITEM_ZOOM]    = { "Zvětšení", detail_zoom, NULL },
 };
 
-static machine_menu_result_t menu_select(int index) {
-    if (index == ITEM_VIDEO) {
-        sordm5_fps_toggle();
-        return MACHINE_MENU_STAY;
-    }
-    if (index == ITEM_MONITOR) {
-        if (!choose_monitor(MENU_FLAG_CANCEL)) return MACHINE_MENU_STAY;
-        sordm5_bus_reset(1);
-        return MACHINE_MENU_RESUME;
-    }
-    if (index == ITEM_ZOOM) {
-        zoom_full = !zoom_full; // projeví se po návratu z menu
-        apply_zoom();
-        return MACHINE_MENU_STAY;
-    }
-    if (index != ITEM_CART) return MACHINE_MENU_STAY;
-    if (!choose_cart(MENU_FLAG_CANCEL)) return MACHINE_MENU_STAY;
+static void menu_open(void) {
+    snprintf(pending_monitor, sizeof pending_monitor, "%s", sordm5_monitor_path());
+    snprintf(pending_cart, sizeof pending_cart, "%s", sordm5_cart_path());
+}
+
+static void pick(const boot_media_t *media, char *pending) {
+    char path[SD_FILE_PATH_MAX];
+    if (boot_media_pick(media, pending, path, sizeof path) > 0)
+        snprintf(pending, SD_FILE_PATH_MAX, "%s", path);
+}
+
+// Replacing the monitor or the cartridge restores the power-on state.
+static machine_menu_result_t apply_changes(void) {
+    if (!monitor_changed() && !cart_changed()) return MACHINE_MENU_RESUME;
+    int changed = 0;
+    if (monitor_changed()) changed |= boot_media_load(&monitor_media, pending_monitor);
+    if (cart_changed()) changed |= boot_media_load(&cart_media, pending_cart);
+    menu_open();
+    if (!changed) return MACHINE_MENU_STAY;
     sordm5_bus_reset(1);
     return MACHINE_MENU_RESUME;
+}
+
+static machine_menu_result_t menu_select(int index) {
+    switch (index) {
+    case ITEM_MONITOR: pick(&monitor_media, pending_monitor); break;
+    case ITEM_CART: pick(&cart_media, pending_cart); break;
+    case ITEM_APPLY: return apply_changes();
+    case ITEM_VIDEO: sordm5_fps_toggle(); break;
+    case ITEM_ZOOM:
+        zoom_full = !zoom_full; // projeví se po návratu z menu
+        apply_zoom();
+        break;
+    }
+    return MACHINE_MENU_STAY;
 }
 
 const machine_menu_t sordm5_menu = {
     .items = items,
     .count = (int)(sizeof items / sizeof items[0]),
-    .open = NULL,
+    .open = menu_open,
     .select = menu_select,
     .cancel = NULL,
 };

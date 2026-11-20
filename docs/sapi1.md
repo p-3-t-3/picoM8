@@ -7,14 +7,15 @@ in `~/Vyvoj/webulators/sapi1`.
 
 ## First start
 
-Choose **SAPI-1**, then **Apply and start SAPI-1**. The default ZPS-1
+Choose **SAPI-1**, then **Spustit SAPI-1**. The default ZPS-1
 configuration boots the built-in MicroBASIC 2.4 without an SD card.
 Type `PRINT 6*7` and Enter; the result is `42`.
 
 ![Host-rendered SAPI-1 boot and BASIC command](img/picom8_sapi1_boot.png)
 
-The startup screen also provides **Preset**, **Slots** and **Keyboard**.
-A saved setup on SD is loaded before this screen appears.
+The startup screen also provides **Sestava**, **Sloty** and **Klávesnice**;
+Esc returns to the computer list. The last started setup is loaded from SD
+before this screen appears.
 
 The standard `picom8` profile automatically selects native microUSB or GPIO
 USB (GP14/GP15), showing detection before the boot logo. The separate
@@ -66,28 +67,29 @@ AND-1 leaves its display blank.
 
 ## Applying, cancelling and saving
 
-Board, keyboard and ROM edits remain pending while emulation is paused.
-**Apply and reset** validates the setup and stages all new ROM images before
-replacing the active configuration. It cold-resets the machine and clears
-RAM. Validation, allocation and ROM-read failures preserve the previous
-setup and running state.
+Board, keyboard and ROM edits (**Sestava**, **Sloty**, **Klávesnice**) remain
+pending while emulation is paused. **Použít změny** validates the setup and
+stages all new ROM images before replacing the active configuration. It
+cold-resets the machine and clears RAM. Validation, allocation and ROM-read
+failures preserve the previous setup and running state.
 
 Leaving the menu without applying discards pending configuration edits.
 The ordinary shared **Reset** preserves RAM and rewinds the cassette.
-Cassette insertion/ejection and rewind are immediate media operations,
-independent of pending board edits.
+Cassette insertion/ejection (**Kazeta**) and **Převinout kazetu** are
+immediate media operations, independent of pending board edits.
 
-**Screen** cycles through **White**, **Green** and **Amber**, using Ondra's
+**Obraz** cycles through **bílý**, **zelený** and **jantarový**, using Ondra's
 monitor colours. Green is the default. The colour name and swatch appear
 in the menu, alongside the shared scanline control. Colour changes apply
 immediately and remain selected through resets and cancelled board edits.
 This display preference lasts for the current session; saved setups contain
 the board configuration.
 
-**Save active setup to SD** writes the applied configuration to
-`/sapi1/setup.cfg`. Apply edits first if you want them included. It stores
-slots, board settings and ROM paths, not running RAM, CPU or cassette state.
-ROM files must remain at their saved paths.
+The applied setup is remembered automatically: starting SAPI-1 from the
+startup screen and every successful **Použít změny** write it to
+`/sapi1/setup.cfg`, which the next start preselects. It stores slots, board
+settings and ROM paths, not running RAM, CPU or cassette state. ROM files
+must remain at their saved paths.
 
 Saving writes and verifies a temporary file before replacing the old setup,
 which becomes `setup.bak`. The backup is loaded if `setup.cfg` is absent.

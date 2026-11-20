@@ -17,9 +17,9 @@ static const uint8_t monitor_colors[ONDRA_MONITOR_COUNT] = {
 };
 
 static const char *const monitor_color_names[ONDRA_MONITOR_COUNT] = {
-    "White",
-    "Green",
-    "Amber",
+    "bílý",
+    "zelený",
+    "jantarový",
 };
 
 static void ondra_capture(void *dst) {

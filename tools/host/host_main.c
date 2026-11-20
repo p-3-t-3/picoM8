@@ -372,7 +372,7 @@ int main(int argc, char **argv) {
     next_model=PMD85_VARIANT_3;
     assert(pmd85_menu.select(item_named("Model"))==MACHINE_MENU_STAY);
     assert(pmd85_current_variant()->id==PMD85_VARIANT_2A);
-    assert(pmd85_menu.select(item_named("Uložit změny"))==MACHINE_MENU_RESET);
+    assert(pmd85_menu.select(item_named("Použít změny"))==MACHINE_MENU_RESET);
     pmd85_machine.reset(0);
     assert(active_variant->id==PMD85_VARIANT_3);
     assert(pmd85_video_mode_get()==PMD85_VIDEO_COLOR3);

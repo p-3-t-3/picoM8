@@ -1,5 +1,6 @@
 #include "../../src/platform/boot_media.h"
 #include "../../src/platform/menu.h"
+#include "../../src/platform/settings.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -111,6 +112,34 @@ int main(void) {
     reset(); add("bios.rom", 32768, 0); add("wrong.rom", 1, 0); choice = 2;
     assert(boot_media_choose(&m, MENU_FLAG_AUTOBOOT, 1) == 1);
     assert(strstr(bad_row, "SD!") && messages == 1 && !loaded_path[0]);
+    // A remembered choice wins over default_name at startup and is stored on load.
+    m.setting_key = "test.bios";
+    char value[SD_FILE_PATH_MAX];
+    picom8_setting_set("test.bios", "/roms/alternate.rom");
+    reset(); add("alternate.rom", 32768, 0); add("bios.rom", 32768, 0);
+    assert(boot_media_choose(&m, MENU_FLAG_CANCEL, 1) == 1 && defaults == 1);
+    picom8_setting_set("test.bios", "");
+    reset(); add("bios.rom", 32768, 0);
+    assert(boot_media_choose(&m, MENU_FLAG_CANCEL, 1) == 1 && defaults == 0);
+    reset(); add("bios.rom", 32768, 0); choice = 1;
+    assert(boot_media_choose(&m, MENU_FLAG_CANCEL, 1) == 1);
+    assert(picom8_setting_get("test.bios", value, sizeof value) && !strcmp(value, "/roms/bios.rom"));
+    reset(); add("bios.rom", 32768, 0); choice = MENU_NONE;
+    assert(boot_media_choose(&m, MENU_FLAG_CANCEL, 1) == -1);
+    assert(picom8_setting_get("test.bios", value, sizeof value) && !strcmp(value, "/roms/bios.rom"));
+    // Runtime pick only records the path; load applies and remembers it.
+    reset(); add("a.rom", 32768, 0); add("b.rom", 32768, 0); choice = 1;
+    assert(boot_media_pick(&m, "/roms/b.rom", value, sizeof value) == 1);
+    assert(defaults == 2 && !loads && releases == 1 && !strcmp(value, "/roms/a.rom"));
+    reset(); add("bad.rom", 1, 0); choice = 1;
+    assert(boot_media_pick(&m, "", value, sizeof value) == 0 && messages == 1 && !loads);
+    reset(); releases = 1;
+    assert(boot_media_load(&m, "/roms/a.rom") == 1 && loads == 1);
+    assert(picom8_setting_get("test.bios", value, sizeof value) && !strcmp(value, "/roms/a.rom"));
+    reset(); releases = 1; fail_load = 1;
+    assert(boot_media_load(&m, "/roms/b.rom") == 0 && messages == 1);
+    assert(picom8_setting_get("test.bios", value, sizeof value) && !strcmp(value, "/roms/a.rom"));
+    m.setting_key = NULL;
     // C-BIOS cartridge policy: no empty option, only usable media can autoboot.
     m.builtin_label = NULL; m.default_name = NULL;
     m.min_size = 8192; m.max_size = 1048576;
@@ -141,5 +170,5 @@ int main(void) {
     choice = 40;
     assert(boot_media_choose(&m, MENU_FLAG_AUTOBOOT, 1) == 1 && menu_count == 41);
     assert(!strcmp(loaded_path, "/roms/game39.rom"));
-    puts("PASS: boot-media defaults, fallbacks, validation, paths, required cartridges and cancellation");
+    puts("PASS: boot-media defaults, remembered choices, pick/load, fallbacks, validation, paths, required cartridges and cancellation");
 }

@@ -39,6 +39,7 @@ extern "C" {
 
 // --- sběrnice a běh (sordm5_bus.c, Core 0) ---
 int  sordm5_alloc_vdp(void);            // Core 1: alokace TMS9918 po výběru
+void sordm5_release_vdp(void);
 void sordm5_bus_init(void);
 
 // Monitor i cartridge jsou ve flash a sběrnice je čte přes XIP, stejně

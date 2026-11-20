@@ -57,6 +57,8 @@ typedef struct {
 // Předá se jednou při bootu; alokuje oba snapshot buffery, tedy
 // 2 × snapshot_size bajtů RAM.
 int  video_init(const video_source_t *source);
+// Frees the snapshot buffers before Core 0 starts (cancelled machine setup).
+void video_release(void);
 
 // Zámek kolem výměny indexů mezi jádry. Na RP2040 sem patří
 // critical_section, na hostiteli se nevolá nic. Musí se nastavit dřív,

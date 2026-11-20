@@ -6,6 +6,7 @@
 // that CPU's start, so the other CPU's reservation becomes ordinary heap.
 #include "cpu_overlay.h"
 
+#include <malloc.h>
 #include <reent.h>
 #include <stdint.h>
 #include <string.h>
@@ -49,10 +50,13 @@ int picom8_cpu_overlay_load(const char *cpu_name) {
         size = (size_t)(__picom8_i8080_end - __picom8_i8080_start);
     }
 
+    // A machine left with Esc has freed its memory; return the free top of
+    // the heap so the other CPU's code fits without a reboot.
+    malloc_trim(0);
     __malloc_lock(_REENT);
     if (!heap_end) heap_end = &end;
-    // The heap never shrinks: once it grew into this CPU's code, only a
-    // reboot can load it.
+    // Memory still allocated inside this CPU's code area: only a reboot
+    // can load it.
     if (heap_end > start) {
         __malloc_unlock(_REENT);
         return 0;

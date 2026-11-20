@@ -159,6 +159,11 @@ int sordm5_alloc_vdp(void) {
     return vdp != NULL;
 }
 
+void sordm5_release_vdp(void) {
+    free(vdp);
+    vdp = NULL;
+}
+
 void sordm5_bus_init(void) {
     // Monitor i cartridge vybral prepare() na Core 1; bez něj jede vestavěný.
     tms9918_video_bind(vdp);

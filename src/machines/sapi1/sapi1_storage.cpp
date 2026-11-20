@@ -47,11 +47,11 @@ static int fail(const char *message) {
 }
 
 const char *sapi1_storage_error(void) {
-    return storage ? storage->error : "Not enough memory for SAPI-1 storage";
+    return storage ? storage->error : "Málo paměti pro média SAPI-1";
 }
 
 const char *sapi1_storage_tape_name(void) {
-    return storage && storage->tape_path[0] ? sd_base_name(storage->tape_path) : "Empty";
+    return storage && storage->tape_path[0] ? sd_base_name(storage->tape_path) : "prázdná";
 }
 
 void sapi1_release(void) {
@@ -106,29 +106,29 @@ int sapi1_storage_apply(const sapi1_config_t *c) {
         if (!sd_card_init()) { success = fail(sd_card_last_error()); break; }
         File file = SD.open(ref->path, FILE_READ);
         if (!file || file.isDirectory()) {
-            success = fail("Cannot open selected ROM");
+            success = fail("Vybranou ROM nelze otevřít");
             continue;
         }
         unsigned length = (unsigned)file.size();
         if (!length || length > capacity) {
-            success = fail(i ? "REM-1 row ROM must be 1..8192 B" : "ROM exceeds JPR-1 decode window");
+            success = fail(i ? "ROM řady REM-1 musí mít 1..8192 B" : "ROM přesahuje dekódované okno JPR-1");
             file.close(); continue;
         }
         unsigned allocated = (length + 1023) & ~1023u;
         uint8_t *data = (uint8_t *)malloc(allocated);
-        if (!data) { success = fail("Not enough RAM for ROM image"); file.close(); continue; }
+        if (!data) { success = fail("Málo RAM pro obraz ROM"); file.close(); continue; }
         memset(data, 0xff, allocated);
         images[i].data = data;
         images[i].size = (uint16_t)allocated;
         images[i].owned = 1;
-        if (!sd_read_exact(file, data, length)) success = fail("ROM read failed; setup unchanged");
+        if (!sd_read_exact(file, data, length)) success = fail("Čtení ROM selhalo; nastavení beze změny");
         file.close();
     }
     if (success) success = sapi1_commit(c, images);
     if (!success) {
         for (unsigned i = 0; i < 5; ++i)
             if (images[i].owned && images[i].data != sapi1->rom[i].data) free((void *)images[i].data);
-        if (!storage->error[0]) fail("Cannot apply SAPI-1 configuration");
+        if (!storage->error[0]) fail("Nastavení SAPI-1 nelze použít");
     }
     return success;
 }
@@ -173,15 +173,15 @@ int sapi1_storage_mount(const char *path) {
         storage->tape_path[0] = 0;
         return 1;
     }
-    if (strlen(path) >= sizeof storage->tape_path) return fail("Tape path is too long");
+    if (strlen(path) >= sizeof storage->tape_path) return fail("Cesta ke kazetě je příliš dlouhá");
     if (!sd_card_init()) return fail(sd_card_last_error());
     tape_reader_t *candidate = allocate_object<tape_reader_t>();
-    if (!candidate) return fail("Not enough memory for tape buffer");
+    if (!candidate) return fail("Málo paměti pro kazetu");
     candidate->file = SD.open(path, FILE_READ);
     if (!candidate->file || candidate->file.isDirectory() ||
         !sapi1_tape_attach(tape_read, candidate, (uint32_t)candidate->file.size())) {
         candidate->file.close(); free_object(candidate);
-        return fail("Invalid or unreadable S1T; tape unchanged");
+        return fail("Neplatný nebo nečitelný S1T; kazeta beze změny");
     }
     if (storage->tape) { storage->tape->file.close(); free_object(storage->tape); }
     storage->tape = candidate;
@@ -201,7 +201,7 @@ int sapi1_storage_load_config(sapi1_config_t *config) {
     uint8_t *data = size && size <= sizeof(sapi1_config_t) + 64 ? (uint8_t *)malloc(size) : NULL;
     int ok = data && sd_read_exact(file, data, size) && sapi1_config_decode(config, data, size);
     free(data); file.close();
-    return ok ? 1 : fail("Saved configuration is invalid or unreadable");
+    return ok ? 1 : fail("Uložené nastavení je neplatné nebo nečitelné");
 }
 
 int sapi1_storage_save_config(const sapi1_config_t *config) {
@@ -211,10 +211,10 @@ int sapi1_storage_save_config(const sapi1_config_t *config) {
     size_t capacity = sizeof(sapi1_config_t) + 64;
     uint8_t *data = (uint8_t *)malloc(capacity);
     size_t size = data ? sapi1_config_encode(config, data, capacity) : 0;
-    if (!size) { free(data); return fail("Cannot encode configuration"); }
-    if (!SD.exists("/sapi1") && !SD.mkdir("/sapi1")) { free(data); return fail("Cannot create /sapi1"); }
+    if (!size) { free(data); return fail("Nastavení nelze zakódovat"); }
+    if (!SD.exists("/sapi1") && !SD.mkdir("/sapi1")) { free(data); return fail("Nelze vytvořit /sapi1"); }
     const char *temp = "/sapi1/setup.tmp", *final = "/sapi1/setup.cfg", *backup = "/sapi1/setup.bak";
-    if (SD.exists(temp) && !SD.remove(temp)) { free(data); return fail("Cannot replace temporary configuration"); }
+    if (SD.exists(temp) && !SD.remove(temp)) { free(data); return fail("Nelze nahradit dočasné nastavení"); }
     File file = SD.open(temp, FILE_WRITE);
     size_t written = 0;
     while (file && written < size) {
@@ -225,7 +225,7 @@ int sapi1_storage_save_config(const sapi1_config_t *config) {
     }
     int ok = file && written == size;
     file.flush(); file.close(); free(data);
-    if (!ok) return fail("Configuration write failed");
+    if (!ok) return fail("Zápis nastavení selhal");
     /* Read back and validate before moving the previous setup out of the way. */
     file = SD.open(temp, FILE_READ);
     data = (uint8_t *)malloc(size);
@@ -233,13 +233,13 @@ int sapi1_storage_save_config(const sapi1_config_t *config) {
     ok = data && file && file.size() == size && sd_read_exact(file, data, size) &&
          sapi1_config_decode(&decoded, data, size);
     free(data); file.close();
-    if (!ok) return fail("Configuration verification failed");
-    if (SD.exists(backup) && !SD.remove(backup)) return fail("Cannot replace configuration backup");
+    if (!ok) return fail("Kontrola nastavení selhala");
+    if (SD.exists(backup) && !SD.remove(backup)) return fail("Nelze nahradit zálohu nastavení");
     int existed = SD.exists(final);
-    if (existed && !SD.rename(final, backup)) return fail("Cannot back up configuration");
+    if (existed && !SD.rename(final, backup)) return fail("Nastavení nelze zálohovat");
     if (!SD.rename(temp, final)) {
         if (existed) SD.rename(backup, final);
-        return fail("Cannot publish saved configuration");
+        return fail("Uložené nastavení nelze přejmenovat");
     }
     return 1;
 }

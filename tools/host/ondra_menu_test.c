@@ -42,7 +42,7 @@ int menu_select_list(const char *title,const char *unit,int count,int selected,
                      menu_row_fn row,void *ctx,unsigned flags) {
     assert(!strcmp(title,"Snapshot - Ondra") && !strcmp(unit,"Stav"));
     assert(flags&MENU_FLAG_CANCEL); assert(count==files+1 && selected>=0);
-    char line[128]; row(0,line,sizeof line,ctx); assert(!strcmp(line,"Save snapshot"));
+    char line[128]; row(0,line,sizeof line,ctx); assert(!strcmp(line,"Uložit snapshot"));
     for(int i=0;i<files;++i) { row(i+1,line,sizeof line,ctx); assert(!strcmp(line,names[i])); }
     assert(choice_at<choice_count);
     int choice=choices[choice_at++]; assert(choice<count); return choice;
@@ -109,25 +109,25 @@ static void scenario(int count,int first,int second) {
     save_ok=load_ok=1; loaded_path[0]=0;
 }
 int main(void) {
-    const char *labels[]={"EPROM","BIN","TAPE","Uložit změny","Monitor","NMI","Snapshot"};
-    assert(ondra_menu.count==7 && ondra_menu.scanlines_before==5 && ondra_menu.reset_before==6);
+    const char *labels[]={"EPROM","BIN","Použít změny","Kazeta","Snapshot","Obraz","NMI"};
+    assert(ondra_menu.count==7 && ondra_menu.scanlines_before==6 && ondra_menu.reset_before==0);
     for(int i=0;i<7;++i) assert(!strcmp(ondra_menu.items[i].label,labels[i]));
-    assert(!strcmp(ondra_menu.items[6].detail(),"Uložit / načíst stav"));
+    assert(!strcmp(ondra_menu.items[4].detail(),"Uložit / načíst stav"));
     scenario(0,-1,-2);
-    assert(ondra_menu.select(6)==MACHINE_MENU_STAY && !held && !saves && !loads);
+    assert(ondra_menu.select(4)==MACHINE_MENU_STAY && !held && !saves && !loads);
     scenario(0,0,1); // Save in an empty folder, refresh, load the newly saved file.
-    assert(ondra_menu.select(6)==MACHINE_MENU_RESUME);
+    assert(ondra_menu.select(4)==MACHINE_MENU_RESUME);
     assert(saves==1 && loads==1 && messages==1 && !strcmp(loaded_path,"/ondra/esnaps/alpha.esnap"));
     scenario(2,2,-2); // File row 2 means the second file, not the first.
-    assert(ondra_menu.select(6)==MACHINE_MENU_RESUME && loads==1);
+    assert(ondra_menu.select(4)==MACHINE_MENU_RESUME && loads==1);
     assert(!strcmp(loaded_path,"/ondra/esnaps/beta.esnap"));
     scenario(2,1,-2); paused=1;
-    assert(ondra_menu.select(6)==MACHINE_MENU_STAY && loads==1 && !held);
+    assert(ondra_menu.select(4)==MACHINE_MENU_STAY && loads==1 && !held);
     scenario(2,2,-1); load_ok=0;
-    assert(ondra_menu.select(6)==MACHINE_MENU_STAY && loads==1 && messages==1 && !held);
+    assert(ondra_menu.select(4)==MACHINE_MENU_STAY && loads==1 && messages==1 && !held);
     scenario(0,0,-1); save_ok=0;
-    assert(ondra_menu.select(6)==MACHINE_MENU_STAY && saves==1 && messages==1 && !held);
+    assert(ondra_menu.select(4)==MACHINE_MENU_STAY && saves==1 && messages==1 && !held);
     scenario(2,1,-1); invalid=1;
-    assert(ondra_menu.select(6)==MACHINE_MENU_STAY && !loads && messages==1 && !held);
+    assert(ondra_menu.select(4)==MACHINE_MENU_STAY && !loads && messages==1 && !held);
     puts("PASS: real Ondra menu ordering, snapshot Save-first list, empty folder, refresh, file offsets, cancellation, paused loads and errors");
 }

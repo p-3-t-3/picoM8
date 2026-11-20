@@ -24,11 +24,22 @@ typedef struct {
     const char *(*active_path)(void);
     int (*load)(const char *);
     const char *(*last_error)(void);
+    // settings.h key of the remembered choice (NULL = not remembered).
+    // At startup it wins over default_name; a successful load stores it.
+    const char *setting_key;
 } boot_media_t;
 
 // 1 = loaded, 0 = error, -1 = cancelled / required media unavailable.
 // Startup skips empty lists and restores a built-in fallback after errors.
 int boot_media_choose(const boot_media_t *media, unsigned flags, int startup);
+
+// Runtime menus collect a choice first and load it on "Použít změny".
+// pick: 1 = path chosen ("" = built-in), 0 = unusable file, -1 = Esc.
+// `current` is the row to highlight (pending choice).
+int boot_media_pick(const boot_media_t *media, const char *current,
+                    char *path, size_t path_size);
+// Loads a picked path; reports a failure and stores the choice on success.
+int boot_media_load(const boot_media_t *media, const char *path);
 
 #ifdef __cplusplus
 }

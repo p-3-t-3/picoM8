@@ -76,7 +76,7 @@ and `/pmd85/modules/basic1.rmm`, `basic2.rmm`, `basic2A.rmm`, `basic3.rmm`.
 The first three monitors are exactly 4 KB; 85-3 requires 8 KB. Only 85-1
 has a built-in fallback. 85-2A/3 support AllRAM and RAM writes beneath ROM;
 85-3 uses its own video colour mode. The PMD runtime **Model** item stages
-a model change until **Uložit změny**, which resets on the emulation core.
+a model change until **Použít změny**, which resets on the emulation core.
 See the [shared PMD instructions](../../README.md) for
 the model table, BASIC startup, cassette loading and host regression checks.
 

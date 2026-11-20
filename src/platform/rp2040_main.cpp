@@ -19,6 +19,7 @@
 // nesmí rozběhnout dřív, než Core 0 takt nastaví.
 // =====================================================================
 #include <Arduino.h>
+#include <string.h>
 #include "pico/stdlib.h"
 #include "pico/critical_section.h"
 #include "hardware/clocks.h"
@@ -41,6 +42,7 @@ extern "C" {
 #include "emulation_profile.h"
 #include "hid_keys.h"
 #include "menu.h"
+#include "settings.h"
 #include "tape_overlay.h"
 #include "usb_keyboard_input.h"
 }
@@ -86,16 +88,24 @@ static volatile menu_exit_t menu_result;
 static void video_lock_enter(void) { critical_section_enter_blocking(&video_lock); }
 static void video_lock_exit(void) { critical_section_exit(&video_lock); }
 
+// The watchdog scratch survives a reboot; the SD setting survives power-off.
 static int last_machine_index(void) {
     uint32_t value = watchdog_hw->scratch[LAST_MACHINE_SCRATCH];
-    if ((value & 0xFFFFFF00u) != LAST_MACHINE_MAGIC) return 0;
-    int index = (int)(value & 0xFFu);
-    return index < machine_count ? index : 0;
+    if ((value & 0xFFFFFF00u) == LAST_MACHINE_MAGIC) {
+        int index = (int)(value & 0xFFu);
+        return index < machine_count ? index : 0;
+    }
+    char name[32];
+    if (picom8_setting_get("machine", name, sizeof name))
+        for (int i = 0; i < machine_count; ++i)
+            if (!strcmp(machine_list[i]->name, name)) return i;
+    return 0;
 }
 
 static void remember_machine_index(int index) {
     watchdog_hw->scratch[LAST_MACHINE_SCRATCH] =
         LAST_MACHINE_MAGIC | (uint32_t)(index & 0xFF);
+    picom8_setting_set("machine", machine_list[index]->name);
 }
 
 // Set before a reboot that must start the remembered machine directly: its
@@ -294,10 +304,14 @@ void setup1() {
         // Allocate video before media. Cancellation is allowed only before
         // Core 0 starts; the next video_init releases the previous snapshots.
         if (!video_init(M->video)) {
+            video_release();
             menu_message("Málo RAM pro obraz:", M->name);
             continue;
         }
         if (!M->prepare || M->prepare()) break;
+        // Back to the list: free the frame buffers so the heap can shrink
+        // below the other CPU's code if that machine is chosen next.
+        video_release();
     }
     vga_menu_view(0);
     vga_clear(0x00);
