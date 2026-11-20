@@ -1,8 +1,19 @@
 # Omezení a další práce
 
-Základní funkce všech čtyř strojů jsou ověřené na Picu: start, klávesnice,
-runtime menu, výběr souborů ze SD, obraz, zvuk a reset. Následující seznam
-popisuje otevřená omezení a další vývoj.
+Základní funkce všech čtyř původních strojů jsou ověřené na Picu: start,
+klávesnice, runtime menu, výběr souborů ze SD, obraz, zvuk a reset.
+Následující seznam popisuje otevřená omezení a další vývoj.
+
+## SAPI-1 hardware verification and follow-up
+
+- Initial SAPI-1 support includes editable slots, ZPS-1/ZPS-2 presets,
+  MicroBASIC, ANK-1/Consul, DSM-1 S1T playback and saved SD configurations.
+  See [setup, supported boards and controls](sapi1.md).
+- Validate startup, typing, nested menus, apply/reset, saved setup after
+  power cycling, cassette playback and beeper on Pico and Pi HDMI/RGB222.
+  Host firmware flows pass; physical hardware verification remains pending.
+- Follow-up: cassette recording, WAV input, DSM-1 virtual terminal, ESNAP
+  exchange and Consul key repeat. PMI-80 and Hvězda remain deferred.
 
 ## Pi HDMI: věrnost barev VDP
 
@@ -18,8 +29,9 @@ testy palety a mapování procházejí. Ladění HDMI barev je odložené.
 
 ## Stroje a média
 
-- Raspberry Pi joystick: validate the passive Atari/C64 connector on hardware
-  with SORD M5 and MSX1. Second fire, powered autofire and joystick-to-key
+- Joystick work is on hold until the DE9 connector arrives. Keep the existing
+  Raspberry Pi passive Atari/C64 support; validate it with SORD M5 and MSX1
+  when hardware is available. Second fire, powered autofire and joystick-to-key
   mappings for Ondra/PMD 85 remain future work.
 - MSX1: vestavěný C-BIOS neobsahuje BASIC a vyžaduje cartridge ze SD.
   Pro běh bez SD by byla potřeba vhodně licencovaná vestavěná cartridge.
@@ -28,20 +40,19 @@ testy palety a mapování procházejí. Ladění HDMI barev je odložené.
 - Rozšířit ověřování kompatibility delších TAP kazet, SORD cartridge
   a MSX MegaROM her včetně zápisu do cache za běhu.
 
-## Obraz a paměť
+## Ondra snapshots: future tape-state support
 
-TMS9918 zabere 16 kB VRAM. Na Picu se kreslí přímo z živé instance VDP
-(`tms9918_video.c`); publikování snímku neobsahuje kopii VRAM. Při souběhu
-zápisu do VRAM a kreslení může vzniknout trhání obrazu.
-
-## Procesory a hostitelské nástroje
-
-- Doplnit automatické ověření i8080 testy 8080PRE a 8080EXM.
-- Doplnit obecné hostitelské nástroje pro diferenciální trasování jader,
-  cílené testy instrukcí a měření výkonu.
-- Vyhodnotit optimalizace reprezentace příznaků a registrů, vazby sběrnice
-  a šířky čítačů taktů na základě měření na Picu.
-
-Hostitelské měření času na instrukci nepostihuje náklady XIP flash ani
-nepřímých skoků na Cortex-M0+, proto je pro optimalizaci rozhodující výkon
-na cílovém hardwaru. Rychlost a zátěž emulace ukazuje patička runtime menu.
+- Compatibility target: ESNAP 1.0 (`EMUSNAP\0`, `.esnap`), Ondra schema 1,
+  machine `ondra-spo186`, variant `default`. Snapshots live in `/ondra/esnaps/`.
+  This replaces the previous OSN format; OSN import/export is not retained.
+- The current components store CPU, RAM, embedded ROM, memory mapping,
+  video/sound latches, 64-bit timing and fixed-point SN76489 state. Neither
+  ESNAP's Ondra schema 1 nor the previous OSN layout captures mounted tape
+  identity, playback position, transport state or tape decoder timing.
+  `MACH.cassetteOut` is only an output level.
+- A future optional tape component should capture tape identity (path plus
+  content checksum), block/byte/bit position, playback and motor state, and
+  decoder timing needed to resume without duplicating or losing a pulse/byte.
+- Define component instance/schema versions and embedded/external media rules.
+  Preserve existing ESNAP schema 1 loading and test webulator/Pico/Pi interchange.
+  Mark any component required if faithful continuation depends on supporting it.

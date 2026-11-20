@@ -1,3 +1,3 @@
-#if defined(PICOM8_ENABLE_USB_HOST) && PICOM8_ENABLE_USB_HOST
+#if !PICOM8_KEYBOARD_MATRIX
 #include "common/tusb_fifo.c"
 #endif

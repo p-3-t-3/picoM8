@@ -3,6 +3,9 @@
 #define Z80_H
 
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct {
     int a, b, c, d, e, h, l, f;
@@ -10,6 +13,11 @@ typedef struct {
     int ix, iy, i, r, sp, pc;
     int imode, iff1, iff2, halted;
 } z80_state_t;
+
+typedef struct {
+    z80_state_t registers;
+    int delayed_di, delayed_ei, cycle_counter;
+} z80_snapshot_state_t;
 
 typedef struct {
     uint32_t instructions;
@@ -44,5 +52,10 @@ void z80_take_prefix_histogram(uint8_t prefix, uint32_t counts[256]);
 
 void z80_get_state(z80_state_t *s);
 void z80_set_state(const z80_state_t *s);
+void z80_get_snapshot_state(z80_snapshot_state_t *s);
+void z80_set_snapshot_state(const z80_snapshot_state_t *s);
 
+#ifdef __cplusplus
+}
+#endif
 #endif

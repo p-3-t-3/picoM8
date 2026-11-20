@@ -60,6 +60,11 @@ else:
 
 def apply_pio_usb_patches():
     """Keep the Pico-PIO-USB low-level fixes reproducible from the repo."""
+    defines = env.ParseFlags(env.GetProjectOption("build_flags")).get("CPPDEFINES", [])
+    for define in defines:
+        name, value = define if isinstance(define, (tuple, list)) else (define, 1)
+        if name == "PICOM8_KEYBOARD_MATRIX" and str(value) != "0":
+            return
     libdeps = env.subst("$PROJECT_LIBDEPS_DIR")
     patch_src = join(proj_dir, "patches", "pio_usb")
     pioenv = env.subst("$PIOENV")

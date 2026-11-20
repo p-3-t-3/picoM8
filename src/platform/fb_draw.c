@@ -44,6 +44,13 @@ static uint32_t fb_next_codepoint(const char **s) {
         return c;
     }
 
+    if ((c & 0xF8) == 0xF0 && p[0] && p[1] && p[2] &&
+        (p[0] & 0xC0) == 0x80 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+        c = ((c & 7u) << 18) | ((p[0] & 0x3Fu) << 12) |
+            ((p[1] & 0x3Fu) << 6) | (p[2] & 0x3Fu);
+        *s = (const char *)(p + 3);
+        return c;
+    }
     *s = (const char *)p;
     return '?';
 }
@@ -86,27 +93,27 @@ static char fb_base_char(uint32_t c, fb_accent_t *accent) {
     }
 }
 
-static void fb_draw_accent(int x, int y, fb_accent_t accent, uint8_t fg,
-                           int scale) {
+static uint8_t fb_accent_row(fb_accent_t accent, int row) {
     switch (accent) {
     case FB_ACCENT_ACUTE:
-        fb_fill_rect(x + 3 * scale, y - 2 * scale, scale, scale, fg);
-        fb_fill_rect(x + 2 * scale, y - scale, scale, scale, fg);
-        break;
+        return row == -2 ? 8 : row == -1 ? 4 : 0;
     case FB_ACCENT_CARON:
-        fb_fill_rect(x + scale, y - 2 * scale, scale, scale, fg);
-        fb_fill_rect(x + 2 * scale, y - scale, scale, scale, fg);
-        fb_fill_rect(x + 3 * scale, y - 2 * scale, scale, scale, fg);
-        break;
+        return row == -2 ? 10 : row == -1 ? 4 : 0;
     case FB_ACCENT_RING:
-        fb_fill_rect(x + 2 * scale, y - 2 * scale, scale, scale, fg);
-        fb_fill_rect(x + scale, y - scale, scale, scale, fg);
-        fb_fill_rect(x + 3 * scale, y - scale, scale, scale, fg);
-        fb_fill_rect(x + 2 * scale, y, scale, scale, fg);
-        break;
+        return row == -2 || row == 0 ? 4 : row == -1 ? 10 : 0;
     case FB_ACCENT_NONE:
     default:
-        break;
+        return 0;
+    }
+}
+
+static void fb_draw_accent(int x, int y, fb_accent_t accent, uint8_t fg,
+                           int scale) {
+    for (int row = -2; row <= 0; ++row) {
+        uint8_t bits = fb_accent_row(accent, row);
+        for (int col = 0; col < 5; ++col)
+            if (bits & (1u << col))
+                fb_fill_rect(x + col * scale, y + row * scale, scale, scale, fg);
     }
 }
 
@@ -155,4 +162,46 @@ int fb_text_width(const char *s, int scale) {
         ++chars;
     }
     return chars * 6 * scale;
+}
+
+void fb_text_scanline(const char *text, int row, uint8_t *pixels, unsigned width,
+                      uint8_t fg, uint8_t bg) {
+    memset(pixels, bg, width);
+    unsigned x = 0;
+    while (*text && x < width) {
+        fb_accent_t accent;
+        unsigned ch = (unsigned char)fb_base_char(fb_next_codepoint(&text), &accent);
+        if (ch < 32 || ch > 127) ch = '?';
+        uint8_t accents = fb_accent_row(accent, row);
+        for (unsigned col = 0; col < 5 && x + col < width; ++col) {
+            int lit = row >= 0 && row < 7 && ((font5x7[ch - 32][col] >> row) & 1u);
+            if (lit || (accents & (1u << col))) pixels[x + col] = fg;
+        }
+        x += 6;
+    }
+}
+
+void fb_text_ellipsize(char *dst, size_t size, const char *text, unsigned max_chars) {
+    if (!size) return;
+    dst[0] = 0;
+    if (!text || !max_chars) return;
+    unsigned count = (unsigned)fb_text_width(text, 1) / 6;
+    if (count <= max_chars && strlen(text) < size) {
+        memcpy(dst, text, strlen(text) + 1);
+        return;
+    }
+    unsigned dots = max_chars < 3 ? max_chars : 3;
+    if (dots >= size) dots = (unsigned)(size - 1);
+    unsigned keep = max_chars - dots;
+    size_t used = 0;
+    for (unsigned i = 0; i < keep; ++i) {
+        const char *begin = text;
+        fb_next_codepoint(&text);
+        size_t bytes = (size_t)(text - begin);
+        if (bytes + dots + 1 > size - used) break;
+        memcpy(dst + used, begin, bytes);
+        used += bytes;
+    }
+    while (dots-- && used + 1 < size) dst[used++] = '.';
+    dst[used] = 0;
 }

@@ -2,7 +2,9 @@
 #include "pmd85_module.h"
 #include "pmd85_tape.h"
 #include "../../core/machine.h"
+#include "../../core/hot_sections.h"
 #include "../../cpu/i8080/i8080_adapter.h"
+#include "../../platform/emulation_profile.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -11,7 +13,7 @@
 #include "../../devices/sn76489.h"
 #define PMD85_AUDIO_RESET() sn76489_pmd85_reset()
 #define PMD85_AUDIO_SET_BITS(bits) sn76489_pmd85_set_bits(bits)
-#define PMD85_AUDIO_ADVANCE(tstates) sn76489_pmd85_advance(tstates)
+#define PMD85_AUDIO_ADVANCE(tstates) sn76489_pmd85_clock(tstates)
 #else
 #define PMD85_AUDIO_RESET() ((void)0)
 #define PMD85_AUDIO_SET_BITS(bits) ((void)(bits))
@@ -44,12 +46,23 @@ static uint8_t module_c;
 static uint8_t module_cwr;
 static uint8_t module_page;
 
+// Precomputed 4 KB read map: RAM, monitor or NULL (open bus 0xFF). Paging
+// changes only on PIO writes and reset, so each CPU read is one lookup
+// instead of re-decoding the variant, shadow and PC paging bits.
+static const uint8_t *read_map[16];
+static uint8_t write_all_ram;
+static int read_map_key = -1;
+
+static void rebuild_read_map(void);
+
 void pmd85_load_builtin_monitor(void) {
     free(owned_monitor);
     owned_monitor = NULL;
     monitor_rom = pmd85_monit1_rom;
     monitor_size = (uint32_t)pmd85_monit1_rom_len;
     monitor_changed = 1;
+    read_map_key = -1;
+    if (active_variant) rebuild_read_map();
 }
 
 void pmd85_take_monitor(uint8_t *data, uint32_t len) {
@@ -58,6 +71,8 @@ void pmd85_take_monitor(uint8_t *data, uint32_t len) {
     monitor_rom = data;
     monitor_size = len;
     monitor_changed = 1;
+    read_map_key = -1;
+    if (active_variant) rebuild_read_map();
 }
 
 int pmd85_load_monitor(const uint8_t *data, uint32_t len) {
@@ -69,8 +84,44 @@ int pmd85_load_monitor(const uint8_t *data, uint32_t len) {
     return 1;
 }
 
-static inline uint8_t monitor_byte(uint16_t offset) {
-    return offset < monitor_size ? monitor_rom[offset] : 0xff;
+// Monitor images are exactly 4 or 8 KB, so a 4 KB page is either wholly
+// inside the image or wholly beyond it (open bus).
+static const uint8_t *monitor_page(uint32_t offset) {
+    return offset + 0x1000u <= monitor_size ? monitor_rom + offset : NULL;
+}
+
+static const uint8_t *ram_page(unsigned page) {
+    return machine_ram + ((uint32_t)page << 12);
+}
+
+static const uint8_t *decode_page(unsigned page, uint8_t paging) {
+    const uint32_t addr = (uint32_t)page << 12;
+    if (active_variant->id == PMD85_VARIANT_3) {
+        if (paging & 0x20u) return monitor_page(addr & 0x1fffu);
+        if ((paging & 0x10u) && addr >= 0xe000u)
+            return monitor_page(addr - 0xe000u);
+        return ram_page(page);
+    }
+    if (reset_shadow && addr < 0x4000u)
+        return (page == 0 || page == 2) ? monitor_page(0) : NULL;
+
+    if (addr < 0x8000u) return ram_page(page);
+    if (active_variant->all_ram && !(paging & 0x10u)) return ram_page(page);
+    if (addr < 0x9000u) return monitor_page(0);
+    if (addr < 0xa000u) return active_variant->all_ram ? ram_page(page) : NULL;
+    if (addr < 0xb000u) return monitor_page(0);
+    if (addr < 0xc000u) return active_variant->all_ram ? ram_page(page) : NULL;
+    return ram_page(page);
+}
+
+static void rebuild_read_map(void) {
+    // Input-configured PC high pins are pulled up, regardless of the latch.
+    const uint8_t paging = (pio_cwr & 0x08u) ? 0x30u : (uint8_t)(pio_c & 0x30u);
+    const int key = paging | (reset_shadow ? 0x100 : 0);
+    if (key == read_map_key) return;
+    read_map_key = key;
+    for (unsigned page = 0; page < 16; ++page)
+        read_map[page] = decode_page(page, paging);
 }
 
 static void update_sound_bits(void) {
@@ -80,33 +131,13 @@ static void update_sound_bits(void) {
     PMD85_AUDIO_SET_BITS(bits);
 }
 
-static uint8_t mem_read(uint16_t addr) {
-    // Input-configured PC high pins are pulled up, regardless of the latch.
-    const uint8_t paging = (pio_cwr & 0x08u) ? 0x30u : pio_c;
-    if (active_variant->id == PMD85_VARIANT_3) {
-        if (paging & 0x20u) return monitor_byte(addr & 0x1fffu);
-        if ((paging & 0x10u) && addr >= 0xe000u)
-            return monitor_byte(addr - 0xe000u);
-        return machine_ram[addr];
-    }
-    if (reset_shadow && addr < 0x4000u) {
-        uint8_t block = (uint8_t)((addr >> 12) & 0x0f);
-        if (block == 0 || block == 2)
-            return monitor_byte(addr & 0x0fffu);
-        return 0xff;
-    }
-
-    if (addr < 0x8000u) return machine_ram[addr];
-    if (active_variant->all_ram && !(paging & 0x10u)) return machine_ram[addr];
-    if (addr < 0x9000u) return monitor_byte(addr & 0x0fffu);
-    if (addr < 0xa000u) return active_variant->all_ram ? machine_ram[addr] : 0xff;
-    if (addr < 0xb000u) return monitor_byte(addr & 0x0fffu);
-    if (addr < 0xc000u) return active_variant->all_ram ? machine_ram[addr] : 0xff;
-    return machine_ram[addr];
+static uint8_t PICOM8_I8080_FUNC(mem_read)(uint16_t addr) {
+    const uint8_t *page = read_map[addr >> 12];
+    return page ? page[addr & 0x0fffu] : 0xffu;
 }
 
-static void mem_write(uint16_t addr, uint8_t value) {
-    if (active_variant->all_ram || addr < 0x8000u || addr >= PMD85_VRAM_START)
+static void PICOM8_I8080_FUNC(mem_write)(uint16_t addr, uint8_t value) {
+    if (write_all_ram || addr < 0x8000u || addr >= PMD85_VRAM_START)
         machine_ram[addr] = value;
 }
 
@@ -130,6 +161,7 @@ static void pio_write(uint8_t reg, uint8_t value) {
         }
         break;
     }
+    rebuild_read_map();
     update_sound_bits();
 }
 
@@ -167,7 +199,7 @@ static uint8_t module_read(uint8_t reg) {
     }
 }
 
-static uint8_t io_read(uint16_t port) {
+static uint8_t PICOM8_I8080_FUNC(io_read)(uint16_t port) {
     uint8_t p = (uint8_t)port;
     // A7/A3/A2 select the system PIO; BASIC also uses the 84..87 aliases.
     if ((p & 0x8cu) == 0x84u) return pio_read((uint8_t)(p & 3u));
@@ -176,7 +208,7 @@ static uint8_t io_read(uint16_t port) {
     return 0xff;
 }
 
-static void io_write(uint16_t port, uint8_t value) {
+static void PICOM8_I8080_FUNC(io_write)(uint16_t port, uint8_t value) {
     uint8_t p = (uint8_t)port;
     if ((p & 0x8cu) == 0x84u) {
         pio_write((uint8_t)(p & 3u), value);
@@ -215,6 +247,9 @@ void pmd85_bus_reset(int clear_ram) {
     module_cwr = 0x90;
     module_page = 0;                            // RESET nuluje stránku
     pio_sound_bits = pio_c & 7u;
+    write_all_ram = active_variant->all_ram;
+    read_map_key = -1;
+    rebuild_read_map();
     pmd85_keyboard_reset();
     pmd85_tape_reset(active_variant->id != PMD85_VARIANT_1);
     PMD85_AUDIO_RESET();
@@ -231,8 +266,10 @@ void pmd85_bus_init(const pmd85_variant_t *variant) {
     pmd85_bus_reset(1);
 }
 
-void pmd85_bus_advance(uint32_t tstates) {
+void PICOM8_I8080_FUNC(pmd85_bus_advance)(uint32_t tstates) {
+    emuprof_phase(EMUPROF_AUDIO);
     PMD85_AUDIO_ADVANCE(tstates);
+    emuprof_phase(EMUPROF_DEVICES);
     pmd85_tape_advance(tstates);
 }
 

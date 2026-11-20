@@ -2,6 +2,7 @@
 
 #include <SD.h>
 #include "sd_files.h"
+#include "picom8_sections.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +33,8 @@ typedef struct {
 static char last_error[80];
 static int last_blocks;
 static uint32_t last_data_bytes;
-static ondra_tape_state_t play_state = ONDRA_TAPE_STOPPED;
+static volatile ondra_tape_state_t play_state = ONDRA_TAPE_STOPPED;
+static char play_name[SD_FILE_NAME_MAX];
 
 typedef enum {
     PLAY_NEED_BLOCK,
@@ -213,6 +215,7 @@ static void play_close_file(void) {
 void ondra_tape_file_stop(void) {
     play_active = 0;
     play_state = ONDRA_TAPE_STOPPED;
+    play_name[0] = 0;
     play_close_file();
     play_wave_remaining = 0;
     play_wave_phase = 0;
@@ -222,7 +225,7 @@ void ondra_tape_file_stop(void) {
     sn76489_tape_monitor_set(0, 0);
 }
 
-static void play_finish(ondra_tape_state_t state) {
+__attribute__((noinline)) static void play_finish(ondra_tape_state_t state) {
     play_active = 0;
     play_state = state;
     play_close_file();
@@ -441,7 +444,9 @@ static int play_next_source_bit(uint8_t *out) {
     }
 }
 
-static int play_start_next_wave_phase(void) {
+// Wave-phase and finish work stays in flash; only the per-instruction
+// countdown in ondra_tape_advance() runs from the Z80 SRAM overlay.
+__attribute__((noinline)) static int play_start_next_wave_phase(void) {
     uint8_t level;
     if (play_wave_phase == 0u) {
         if (!play_next_source_bit(&play_wave_bit)) return 0;
@@ -499,6 +504,7 @@ int ondra_tape_file_play(int index) {
         return 0;
     }
 
+    sd_copy_name(play_name, sizeof play_name, entry->name);
     play_file_open = 1;
     play_active = 1;
     play_pos = 0;
@@ -526,8 +532,17 @@ ondra_tape_state_t ondra_tape_file_state(void) { return play_state; }
 int ondra_tape_file_progress_percent(void) {
     if (play_state == ONDRA_TAPE_FINISHED) return 100;
     if (play_total == 0) return 0;
-    uint32_t percent = (play_pos * 100u) / play_total;
+    uint32_t percent = (uint32_t)((uint64_t)play_pos * 100u / play_total);
     return percent > 100u ? 100 : (int)percent;
+}
+
+int ondra_tape_status(machine_tape_status_t *status) {
+    ondra_tape_state_t state = play_state;
+    if (!play_name[0] || (state != ONDRA_TAPE_ARMED && state != ONDRA_TAPE_PLAYING &&
+                         state != ONDRA_TAPE_FINISHED)) return 0;
+    status->name = play_name;
+    status->percent = ondra_tape_file_progress_percent();
+    return 1;
 }
 
 void ondra_tape_motor_set(uint8_t on) {
@@ -535,7 +550,7 @@ void ondra_tape_motor_set(uint8_t on) {
     play_update_transport_state();
 }
 
-void ondra_tape_advance(uint32_t tstates) {
+void PICOM8_Z80_FUNC(ondra_tape_advance)(uint32_t tstates) {
     if (!play_active) return;
     if (!play_motor_on) return;
 

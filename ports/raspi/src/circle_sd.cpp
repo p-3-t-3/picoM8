@@ -44,7 +44,7 @@ static void volume_path(char *dst, size_t len, const char *path) {
     if (n > sizeof SD_VOLUME && dst[n - 1] == '/') dst[n - 1] = '\0';
 }
 
-static RaspiM8FileImpl *open_impl(const char *full_path) {
+static RaspiM8FileImpl *open_impl(const char *full_path, bool writable = false) {
     FILINFO info;
     bool is_dir;
 
@@ -52,8 +52,9 @@ static RaspiM8FileImpl *open_impl(const char *full_path) {
     if (strcmp(full_path, SD_VOLUME "/") == 0 || strcmp(full_path, SD_VOLUME) == 0) {
         is_dir = true;
     } else {
-        if (f_stat(full_path, &info) != FR_OK) return nullptr;
-        is_dir = (info.fattrib & AM_DIR) != 0;
+        FRESULT stat = f_stat(full_path, &info);
+        if (stat != FR_OK && !(writable && stat == FR_NO_FILE)) return nullptr;
+        is_dir = stat == FR_OK && (info.fattrib & AM_DIR) != 0;
     }
 
     RaspiM8FileImpl *impl = new RaspiM8FileImpl;
@@ -64,7 +65,8 @@ static RaspiM8FileImpl *open_impl(const char *full_path) {
     strncpy(impl->path, full_path, sizeof impl->path - 1);
 
     FRESULT res = is_dir ? f_opendir(&impl->dir, full_path)
-                         : f_open(&impl->fil, full_path, FA_READ);
+                         : f_open(&impl->fil, full_path,
+                                  writable ? FA_READ | FA_WRITE | FA_CREATE_ALWAYS : FA_READ);
     if (res != FR_OK) {
         delete impl;
         return nullptr;
@@ -124,6 +126,17 @@ int File::read(void *buf, size_t len) {
 int File::available() {
     if (!*this || impl_->is_dir) return 0;
     return (int)(f_size(&impl_->fil) - f_tell(&impl_->fil));
+}
+
+size_t File::write(const uint8_t *buf, size_t len) {
+    if (!*this || impl_->is_dir) return 0;
+    UINT done = 0;
+    if (f_write(&impl_->fil, buf, (UINT)len, &done) != FR_OK) return 0;
+    return done;
+}
+
+void File::flush() {
+    if (*this && !impl_->is_dir) (void)f_sync(&impl_->fil);
 }
 
 int File::peek() {
@@ -209,11 +222,10 @@ void SDClass::end(bool end_spi) {
 }
 
 File SDClass::open(const char *path, int mode) {
-    (void)mode;
     if (!sd_mounted) return File();
     char full[SD_PATH_MAX];
     volume_path(full, sizeof full, path);
-    return File(open_impl(full));
+    return File(open_impl(full, mode == FILE_WRITE));
 }
 
 bool SDClass::exists(const char *path) {
@@ -222,4 +234,22 @@ bool SDClass::exists(const char *path) {
     volume_path(full, sizeof full, path);
     FILINFO info;
     return f_stat(full, &info) == FR_OK;
+}
+
+bool SDClass::mkdir(const char *path) {
+    if (!sd_mounted) return false;
+    char full[SD_PATH_MAX]; volume_path(full, sizeof full, path);
+    return f_mkdir(full) == FR_OK;
+}
+bool SDClass::remove(const char *path) {
+    if (!sd_mounted) return false;
+    char full[SD_PATH_MAX]; volume_path(full, sizeof full, path);
+    return f_unlink(full) == FR_OK;
+}
+bool SDClass::rename(const char *from, const char *to) {
+    if (!sd_mounted) return false;
+    char source[SD_PATH_MAX], target[SD_PATH_MAX];
+    volume_path(source, sizeof source, from);
+    volume_path(target, sizeof target, to);
+    return f_rename(source, target) == FR_OK;
 }

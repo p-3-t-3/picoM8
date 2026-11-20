@@ -25,6 +25,13 @@ přiložit způsob, jak je znovu složit s jiným jádrem.
 Obrazy ROM zabudované ve firmwaru nejsou cizí kód v tomhle smyslu; jejich
 původ a svolení řeší `docs/roms.md`.
 
+The SAPI-1 port follows the same author's SAPI-1 webulator 1.0 RC1:
+ARB-1/JPR-1, MH 3214, AND-1, ANK-1/Consul, REM-1, RAM-1 and DSM-1 behavior.
+The AND-1 5×7 font approximation is imported from its display renderer.
+Historical MicroBASIC/MIKOS firmware images have separate provenance and
+checksums in [docs/roms.md](docs/roms.md); the asset importer preserves their
+bytes. The SAPI port shares picoM8's existing 8080 implementation.
+
 ## Z80.js — MIT
 
 `src/cpu/z80/` je port jádra [Z80.js](https://github.com/DrGoldfire/Z80.js):

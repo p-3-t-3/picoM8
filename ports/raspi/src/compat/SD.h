@@ -5,7 +5,7 @@
 // is added here. File is a shared handle like in Arduino: copies refer to
 // the same open file and close() closes it for all of them.
 //
-// Only reading is implemented, because picoM8 only reads from the card.
+// Reading plus snapshot writes, directory creation and rename are supported.
 #ifndef RASPIM8_COMPAT_SD_H
 #define RASPIM8_COMPAT_SD_H
 
@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #define FILE_READ 0
+#define FILE_WRITE 1
 
 struct RaspiM8FileImpl;
 
@@ -27,6 +28,8 @@ public:
 
     int read();                             // -1 at end of file
     int read(void *buf, size_t len);        // bytes read, -1 on error
+    size_t write(const uint8_t *buf, size_t len);
+    void flush();
     int available();
     int peek();
     bool seek(uint32_t pos);
@@ -55,6 +58,9 @@ public:
     void end(bool end_spi = true);
     File open(const char *path, int mode = FILE_READ);
     bool exists(const char *path);
+    bool mkdir(const char *path);
+    bool remove(const char *path);
+    bool rename(const char *from, const char *to);
 };
 
 extern SDClass SD;

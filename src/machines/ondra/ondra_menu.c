@@ -1,11 +1,12 @@
 // Menu a média Ondry: výběr EPROM při startu, runtime menu (EPROM, BIN,
-// TAPE, barva monitoru) a stavový overlay kazety. Kreslí se výhradně přes
+// TAPE, barva monitoru). Kreslí se výhradně přes
 // sdílené platform/menu.h, takže Ondra vypadá a ovládá se jako ostatní
 // stroje. Všechno kromě ondra_boot_selected() běží na Core 1.
 #include "ondra.h"
 #include "builtin_roms.h"
 #include "bin_files.h"
 #include "tape_files.h"
+#include "ondra_snapshot.h"
 #include "../../platform/fb_draw.h"
 #include "../../platform/menu.h"
 #include "../../platform/sd_files.h"
@@ -20,6 +21,7 @@ static char selected_bin_name[32];
 static char selected_bin_path[SD_FILE_PATH_MAX];
 static char selected_tape_name[32];
 static char selected_tape_path[SD_FILE_PATH_MAX];
+static char snapshot_rom_name[48];
 
 // Rozpracovaný stav menu; platí až po „Uložit změny“.
 static int pending_profile;
@@ -67,6 +69,7 @@ int ondra_menu_prepare(void) {
 }
 
 void ondra_boot_selected(void) {
+    ondra_snapshot_set_time(0, 0);
     int index = selected_profile;
     if (index >= ondra_rom_profile_count()) index = 0;
     const ondra_rom_profile_t *profile = ondra_rom_profile_get(index);
@@ -114,12 +117,14 @@ enum {
     ITEM_ROM = 0,
     ITEM_BIN,
     ITEM_TAPE,
+    ITEM_SAVE,
     ITEM_MONITOR,
     ITEM_NMI,
-    ITEM_SAVE
+    ITEM_SNAPSHOT
 };
 
 static const char *detail_rom(void) {
+    if (pending_profile == -2) return snapshot_rom_name;
     return ondra_rom_profile_get(pending_profile)->name;
 }
 
@@ -148,6 +153,8 @@ static const char *detail_monitor(void) {
     return ondra_monitor_color_name(ondra_monitor_color_get());
 }
 
+static const char *detail_snapshot(void) { return "Uložit / načíst stav"; }
+
 static uint8_t swatch_monitor(void) {
     switch (ondra_monitor_color_get()) {
     case ONDRA_MONITOR_GREEN: return VGA_RGB4(0, 3, 1);
@@ -161,9 +168,10 @@ static const machine_menu_item_t items[] = {
     [ITEM_ROM]     = { "EPROM", detail_rom, NULL },
     [ITEM_BIN]     = { "BIN", detail_bin, NULL },
     [ITEM_TAPE]    = { "TAPE", detail_tape, NULL },
+    [ITEM_SAVE]    = { "Uložit změny", NULL, NULL },
     [ITEM_MONITOR] = { "Monitor", detail_monitor, swatch_monitor },
     [ITEM_NMI]     = { "NMI", NULL, NULL },
-    [ITEM_SAVE]    = { "Uložit změny", NULL, NULL },
+    [ITEM_SNAPSHOT] = { "Snapshot", detail_snapshot, NULL },
 };
 
 static void menu_open(void) {
@@ -309,6 +317,53 @@ static machine_menu_result_t save_changes(void) {
     return MACHINE_MENU_RESUME;
 }
 
+static void snapshot_row(int index, char *line, size_t size, void *ctx) {
+    (void)ctx;
+    const sd_file_entry_t *entry = index ? sd_file_browser_get(index - 1) : NULL;
+    snprintf(line, size, "%s", index ? (entry ? entry->name : "") : "Save snapshot");
+}
+
+static machine_menu_result_t snapshot_menu(void) {
+    int selected = 0;
+    for (;;) {
+        // An empty/missing folder still offers Save; saving creates it.
+        sd_file_browser_scan(ONDRA_SNAPSHOT_DIR, "esnap");
+        int choice = menu_select_list("Snapshot - Ondra", "Stav", sd_file_browser_count() + 1,
+                                      selected, snapshot_row, NULL, MENU_FLAG_CANCEL);
+        if (choice < 0) { sd_file_browser_release(); return MACHINE_MENU_STAY; }
+        selected = choice;
+        if (!choice) {
+            sd_file_browser_release();
+            char saved_path[SD_FILE_PATH_MAX];
+            menu_notice("Saving snapshot", ONDRA_SNAPSHOT_DIR);
+            if (!ondra_snapshot_save_new(saved_path, sizeof saved_path))
+                menu_message("Snapshot save failed", ondra_snapshot_error());
+            else menu_message("Snapshot saved", sd_base_name(saved_path));
+            continue; // Refresh the saved-file list, including the new snapshot.
+        }
+        const sd_file_entry_t *entry = sd_file_browser_get(choice - 1);
+        if (!sd_file_entry_usable(entry)) {
+            menu_message("Cannot load snapshot", sd_file_entry_error(entry));
+            sd_file_browser_release();
+            continue;
+        }
+        char path[SD_FILE_PATH_MAX];
+        copy_name(path, sizeof path, entry->path);
+        sd_file_browser_release();
+        menu_notice("Loading snapshot", sd_base_name(path));
+        if (!ondra_snapshot_load(path)) {
+            menu_message("Snapshot load failed", ondra_snapshot_error());
+            continue;
+        }
+        snprintf(snapshot_rom_name, sizeof snapshot_rom_name, "ESNAP %.40s", sd_base_name(path));
+        selected_profile = pending_profile = -2;
+        selected_bin_name[0] = selected_bin_path[0] = 0;
+        selected_tape_name[0] = selected_tape_path[0] = 0;
+        menu_open();
+        return ondra_snapshot_paused() ? MACHINE_MENU_STAY : MACHINE_MENU_RESUME;
+    }
+}
+
 static machine_menu_result_t menu_select(int index) {
     switch (index) {
     case ITEM_ROM: return choose_rom();
@@ -320,6 +375,7 @@ static machine_menu_result_t menu_select(int index) {
                                 ONDRA_MONITOR_COUNT);
         return MACHINE_MENU_STAY;
     case ITEM_SAVE: return save_changes();
+    case ITEM_SNAPSHOT: return snapshot_menu();
     default: return MACHINE_MENU_STAY;
     }
 }
@@ -330,38 +386,6 @@ const machine_menu_t ondra_menu = {
     .open = menu_open,
     .select = menu_select,
     .cancel = NULL,
+    .scanlines_before = ITEM_NMI,
+    .reset_before = ITEM_SNAPSHOT,
 };
-
-// ---------------------------------------------------------------------
-// Overlay kazety
-// ---------------------------------------------------------------------
-void ondra_draw_tape_overlay(void) {
-    ondra_tape_state_t state = ondra_tape_file_state();
-    static ondra_tape_state_t last_state = ONDRA_TAPE_STOPPED;
-    static uint32_t hold_until;
-    uint32_t now = to_ms_since_boot(get_absolute_time());
-
-    if (state != last_state) {
-        last_state = state;
-        hold_until = now + 2500u;
-    }
-    if ((state == ONDRA_TAPE_STOPPED || state == ONDRA_TAPE_FINISHED) &&
-        now > hold_until)
-        return;
-
-    char line[36];
-    if (state == ONDRA_TAPE_PLAYING)
-        snprintf(line, sizeof line, "TAPE %s %3d%%",
-                 ondra_tape_state_label(state),
-                 ondra_tape_file_progress_percent());
-    else
-        snprintf(line, sizeof line, "TAPE %s", ondra_tape_state_label(state));
-
-    fb_draw_begin();
-    int w = fb_text_width(line, 1) + 8;
-    int x = VGA_FB_W - w - 4;
-    int y = 4;
-    fb_fill_rect(x, y, w, 13, VGA_RGB4(0, 0, 0));
-    fb_draw_text(x + 4, y + 3, line, VGA_RGB4(3, 3, 3), VGA_RGB4(0, 0, 0),
-                 1, 0);
-}

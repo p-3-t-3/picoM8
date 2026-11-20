@@ -27,7 +27,7 @@
 
 #include "vga.h"
 #include "usb_keyboard_host.h"
-#if PICOM8_KEYBOARD_AUTO_USB
+#if !PICOM8_KEYBOARD_MATRIX
 #include "usb_keyboard_detect_screen.h"
 #endif
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
@@ -37,8 +37,11 @@
 extern "C" {
 #include "core/machine.h"
 #include "core/video.h"
+#include "cpu_overlay.h"
+#include "emulation_profile.h"
 #include "hid_keys.h"
 #include "menu.h"
+#include "tape_overlay.h"
 #include "usb_keyboard_input.h"
 }
 
@@ -95,6 +98,17 @@ static void remember_machine_index(int index) {
         LAST_MACHINE_MAGIC | (uint32_t)(index & 0xFF);
 }
 
+// Set before a reboot that must start the remembered machine directly: its
+// CPU overlay could not be loaded over a heap the previous choice had grown.
+#define AUTOSTART_SCRATCH 1
+#define AUTOSTART_MAGIC   0x504D3841u   // "PM8A"
+
+static bool take_autostart(void) {
+    bool set = watchdog_hw->scratch[AUTOSTART_SCRATCH] == AUTOSTART_MAGIC;
+    watchdog_hw->scratch[AUTOSTART_SCRATCH] = 0;
+    return set;
+}
+
 // Core 0 předá menu Core 1 a počká, jak dopadne.
 static menu_exit_t open_runtime_menu(void) {
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
@@ -109,6 +123,7 @@ static menu_exit_t open_runtime_menu(void) {
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
     sn76489_audio_resume();
 #endif
+    emuprof_reset();
     return result;
 }
 
@@ -157,6 +172,7 @@ static void pace_frame(void) {
 // ---------------------------------------------------------------------
 void setup() {
     set_sys_clock_khz(PICOM8_SYS_CLOCK_KHZ, true);
+    emuprof_init(clock_get_hz(clk_sys));
 
     critical_section_init(&video_lock);
     video_set_lock(video_lock_enter, video_lock_exit);
@@ -170,6 +186,7 @@ void setup() {
     // smysl resetovat, protože reset už počítá s namapovanou pamětí.
     if (M->boot) M->boot();
     else M->reset(1);
+    emuprof_reset();
     machine_ready = true;
 }
 
@@ -201,6 +218,10 @@ void loop() {
     if (M->read_input) M->read_input();
 
     M->run_frame();
+#if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
+    sn76489_audio_flush();
+#endif
+    emuprof_frame_end();
     perf_account(time_us_64() - frame_start);
     pace_frame();
 }
@@ -208,7 +229,7 @@ void loop() {
 // ---------------------------------------------------------------------
 // Core 1 — obraz, vstup a menu
 // ---------------------------------------------------------------------
-#if PICOM8_KEYBOARD_AUTO_USB
+#if !PICOM8_KEYBOARD_MATRIX
 static void detect_keyboard_before_logo(void) {
     uint32_t last_draw_ms = 0;
     uint32_t ready_since_ms = 0;
@@ -236,6 +257,7 @@ static void detect_keyboard_before_logo(void) {
         sleep_ms(1);
     }
 }
+
 #endif
 
 void setup1() {
@@ -247,18 +269,28 @@ void setup1() {
     sn76489_audio_init(PICOM8_AUDIO_PIN);
 #endif
 
-#if PICOM8_KEYBOARD_AUTO_USB
+#if !PICOM8_KEYBOARD_MATRIX
     detect_keyboard_before_logo();
 #endif
-    menu_boot_logo();
+    bool autostart = take_autostart();
+    if (!autostart) menu_boot_logo();
     for (;;) {
         // A cancelled VDP startup must not leave the next menu or machine
         // using its cropped 3x window.
         vga_menu_view(1);
         vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
-        int index = menu_select_machine(last_machine_index());
+        int index = autostart ? last_machine_index()
+                              : menu_select_machine(last_machine_index());
+        autostart = false;
         remember_machine_index(index);
         M = machine_list[index];
+        // The CPU's SRAM code goes in first; the SRAM the other CPU would
+        // use becomes heap for this machine's video and media.
+        if (!picom8_cpu_overlay_load(M->cpu_name)) {
+            watchdog_hw->scratch[AUTOSTART_SCRATCH] = AUTOSTART_MAGIC;
+            watchdog_reboot(0, 0, 0);
+            while (true) tight_loop_contents();
+        }
         // Allocate video before media. Cancellation is allowed only before
         // Core 0 starts; the next video_init releases the previous snapshots.
         if (!video_init(M->video)) {
@@ -292,6 +324,7 @@ void loop1() {
     usb_keyboard_host_task();
     // Kreslí se jen když je co; jinak by se framebuffer přepisoval pořád
     // dokola a zbytečně soupeřil s VGA DMA o přístup do SRAM.
+    tape_overlay_prepare(M, (uint32_t)(time_us_64() / 1000u));
     if (video_consume(&vga_framebuffer()[0][0], VGA_FB_W)) {
         if (M->draw_overlay) M->draw_overlay();
     }

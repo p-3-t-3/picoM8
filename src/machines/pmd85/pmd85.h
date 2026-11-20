@@ -90,6 +90,7 @@ int pmd85_select_variant(pmd85_variant_id_t id);
 // --- start a menu (pmd85_menu.c, Core 1) ---
 extern const machine_menu_t pmd85_menu;
 int pmd85_menu_prepare(void);
+int pmd85_tape_status(machine_tape_status_t *status);
 
 #ifdef __cplusplus
 }

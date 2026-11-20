@@ -13,6 +13,7 @@ typedef struct {
     uint8_t a, f, b, c, d, e, h, l;
     uint8_t inte;
     uint8_t halted;
+    uint8_t ei_delay;
     int pending_irq_vector;
     uint64_t cycles;
 } i8080_state_t;
@@ -24,6 +25,9 @@ void i8080_init(uint8_t (*mem_read)(uint16_t),
 void i8080_reset(void);
 int  i8080_step(void);
 void i8080_interrupt(int data);
+/* Called only when INTE permits acceptance. Return a RST opcode, or -1.
+ * The callback may acknowledge a board's interrupt controller here. */
+void i8080_set_interrupt_ack(int (*acknowledge)(void));
 
 void i8080_get_state(i8080_state_t *s);
 void i8080_set_state(const i8080_state_t *s);

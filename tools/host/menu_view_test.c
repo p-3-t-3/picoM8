@@ -99,6 +99,18 @@ static void list_row(int index, char *line, size_t size, void *ctx) {
     snprintf(line, size, "%s", label);
 }
 
+static const char *grouped_labels[] = {
+    "EPROM", "BIN", "TAPE", "Uložit změny", "Monitor",
+#if PICOM8_ENABLE_SCANLINES
+    "Scanlines",
+#endif
+    "NMI", "Reset", "Snapshot", "Restart picoM8"
+};
+static void grouped_row(int index, char *line, size_t size, void *ctx) {
+    (void)ctx;
+    snprintf(line, size, "%s", grouped_labels[index]);
+}
+
 static void reset(void) {
     frames = 0;
     menu_active = 0;
@@ -218,5 +230,46 @@ int main(void) {
     }
     puts("PASS: Scanlines On/Off in all four runtime menus, with state retained on reopen");
 #endif
+    // Insert shared controls into an Ondra-style menu, keeping the callback
+    // indices stable. Compare every rendered label with the requested order.
+    const char *own_labels[] = { "EPROM", "BIN", "TAPE", "Uložit změny", "Monitor", "NMI", "Snapshot" };
+    for (unsigned i = 0; i < sizeof own_labels / sizeof own_labels[0]; ++i)
+        items[i].label = own_labels[i];
+    machine_menu_t grouped_menu = test_menu;
+    grouped_menu.count = 7;
+    grouped_menu.scanlines_before = 5;
+    grouped_menu.reset_before = 6;
+    machine_iface_t grouped_machine = machine;
+    grouped_machine.menu = &grouped_menu;
+    reset();
+    press(HID_UP); press(HID_UP); press(HID_ENTER); // Snapshot before Restart.
+    assert(menu_run_machine(&grouped_machine) == MENU_EXIT_RESUME);
+    assert(selected_item == 6 && !menu_active);
+    snapshot_count = (int)frames;
+    reset(); compare_snapshots = 1;
+    press(HID_UP); press(HID_UP); press(HID_ENTER);
+    assert(menu_select_list("Grouped", "Item", 9 + PICOM8_ENABLE_SCANLINES, 0,
+                            grouped_row, NULL, MENU_FLAG_CANCEL) == 7 + PICOM8_ENABLE_SCANLINES);
+    assert(frames == (uint32_t)snapshot_count);
+
+    reset(); check_header = 0;
+    press(HID_UP); press(HID_UP); press(HID_UP); // Reset precedes Snapshot.
+    press(HID_ENTER); press(HID_DOWN); press(HID_ENTER);
+    assert(menu_run_machine(&grouped_machine) == MENU_EXIT_RESET);
+    assert(!menu_active && selected_item == -1);
+    reset();
+    for (int i = 0; i < 4; ++i) press(HID_UP); // NMI precedes Reset.
+    press(HID_ENTER);
+    assert(menu_run_machine(&grouped_machine) == MENU_EXIT_RESUME);
+    assert(selected_item == 5 && !menu_active);
+#if PICOM8_ENABLE_SCANLINES
+    scanlines_enabled = scanlines_changes = 0;
+    reset();
+    for (int i = 0; i < 5; ++i) press(HID_DOWN);
+    press(HID_ENTER); press(HID_ESC);
+    assert(menu_run_machine(&grouped_machine) == MENU_EXIT_RESUME);
+    assert(scanlines_enabled && scanlines_changes == 1 && selected_item == -1);
+#endif
+    puts("PASS: grouped media/display/actions/snapshot order, stable callbacks and shared controls");
     puts("PASS: compact shared viewport, long-menu scrolling, wraparound, partial redraw and submenu restoration");
 }

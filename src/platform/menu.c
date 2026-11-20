@@ -7,6 +7,7 @@
 #include "usb_keyboard_host.h"
 #include "usb_keyboard_input.h"
 #include "vga.h"
+#include "emulation_profile.h"
 
 #include "pico/stdlib.h"
 #include <stdio.h>
@@ -88,10 +89,15 @@ static uint8_t boot_logo_color(uint8_t color) {
     }
 }
 
+static int boot_skip_held(void) {
+    return usb_keyboard_input_usage_held(0x25) ||   // 8
+           usb_keyboard_input_usage_held(0x60);     // keypad 8
+}
+
 static int wait_boot_frames(int frames) {
     for (int i = 0; i < frames; ++i) {
         wait_frame_pump();
-        if (menu_control_held())
+        if (menu_control_held() || boot_skip_held())
             return 1;
     }
     return 0;
@@ -536,12 +542,16 @@ static int confirm_restart(void) {
                             MENU_FLAG_CANCEL) == 1;
 }
 
-// Společné položky pod položkami stroje.
+// Shared controls can be placed between machine-specific groups.
 enum {
 #if PICOM8_ENABLE_SCANLINES
     COMMON_SCANLINES,
 #endif
-    COMMON_RESET, COMMON_RESTART
+    COMMON_RESET,
+#if PICOM8_PROFILE_8080
+    COMMON_PROFILE,
+#endif
+    COMMON_RESTART
 };
 
 static const machine_menu_item_t common_items[] = {
@@ -549,6 +559,9 @@ static const machine_menu_item_t common_items[] = {
     [COMMON_SCANLINES] = { "Scanlines", detail_scanlines, NULL },
 #endif
     [COMMON_RESET]   = { "Reset", detail_reset, NULL },
+#if PICOM8_PROFILE_8080
+    [COMMON_PROFILE] = { "8080 cost profile", NULL, NULL },
+#endif
     [COMMON_RESTART] = { "Restart picoM8", detail_restart, NULL },
 };
 
@@ -558,14 +571,36 @@ static const machine_menu_item_t common_items[] = {
 typedef struct {
     const machine_menu_t *menu;
     int machine_count;
+    int scanlines_row, reset_row;
 } main_view_t;
+
+static int insertion_index(int requested, int count) {
+    return requested > 0 && requested <= count ? requested : count;
+}
+
+// Nonnegative IDs are original machine indices, negative IDs shared actions.
+// Drawing and activation must use this same mapping after inserting controls.
+static int main_row_id(const main_view_t *main, int index) {
+    if (index == main->machine_count + COMMON_ITEM_COUNT - 1) return -1 - COMMON_RESTART;
+#if PICOM8_PROFILE_8080
+    if (index == main->machine_count + COMMON_ITEM_COUNT - 2) return -1 - COMMON_PROFILE;
+#endif
+    if (index == main->reset_row) return -1 - COMMON_RESET;
+#if PICOM8_ENABLE_SCANLINES
+    if (index == main->scanlines_row) return -1 - COMMON_SCANLINES;
+    int machine_index = index - (index > main->scanlines_row);
+#else
+    int machine_index = index;
+#endif
+    return machine_index - (index > main->reset_row);
+}
 
 static void draw_main_row(int index, int y, int selected, void *ctx) {
     const main_view_t *main = (const main_view_t *)ctx;
     // Refer to the original descriptors directly, without a copied/capped list.
-    const machine_menu_item_t *item = index < main->machine_count
-        ? &main->menu->items[index]
-        : &common_items[index - main->machine_count];
+    int id = main_row_id(main, index);
+    const machine_menu_item_t *item = id >= 0
+        ? &main->menu->items[id] : &common_items[-1 - id];
     uint8_t bg = draw_menu_row(y, MENU_ROW_BOX_H, selected, item->label);
 
     const char *detail = item->detail ? item->detail() : NULL;
@@ -601,7 +636,14 @@ menu_exit_t menu_run_machine(const machine_iface_t *machine) {
     // Menu kreslí přes celý framebuffer; stroj může mít nastavený zvětšený
     // výřez (SORD M5), ve kterém by se menu ořízlo.
     vga_menu_view(1);
-    main_view_t main = { menu, menu && menu->count > 0 ? menu->count : 0 };
+    main_view_t main = { .menu = menu, .machine_count = menu && menu->count > 0 ? menu->count : 0 };
+    int reset_before = insertion_index(menu ? menu->reset_before : 0, main.machine_count);
+    main.reset_row = reset_before;
+#if PICOM8_ENABLE_SCANLINES
+    int scanlines_before = insertion_index(menu ? menu->scanlines_before : 0, main.machine_count);
+    main.scanlines_row = scanlines_before + (reset_before < scanlines_before);
+    main.reset_row += scanlines_before <= reset_before;
+#endif
     menu_view_t view = {
         .title = machine->name, .count = main.machine_count + COMMON_ITEM_COUNT,
         .row = draw_main_row, .footer = main_footer, .ctx = &main
@@ -623,26 +665,34 @@ menu_exit_t menu_run_machine(const machine_iface_t *machine) {
         }
 
         selected = choice;
-        if (choice >= main.machine_count) {
+        int id = main_row_id(&main, choice);
+        if (id < 0) {
+            int common = -1 - id;
+#if PICOM8_PROFILE_8080
+            if (common == COMMON_PROFILE) {
+                emuprof_show_menu();
+                continue;
+            }
+#endif
 #if PICOM8_ENABLE_SCANLINES
-            if (choice - main.machine_count == COMMON_SCANLINES) {
+            if (common == COMMON_SCANLINES) {
                 vga_set_scanlines(!vga_get_scanlines());
                 continue;
             }
 #endif
-            if (choice - main.machine_count == COMMON_RESET) {
+            if (common == COMMON_RESET) {
                 menu_exit_t reset = confirm_reset();
                 if (reset != MENU_EXIT_RESUME) {
                     vga_menu_view(0);
                     return reset;
                 }
-            } else if (choice - main.machine_count == COMMON_RESTART && confirm_restart()) {
+            } else if (common == COMMON_RESTART && confirm_restart()) {
                 return MENU_EXIT_RESTART;
             }
             continue;
         }
 
-        machine_menu_result_t action = menu->select(choice);
+        machine_menu_result_t action = menu->select(id);
         if (action == MACHINE_MENU_RESET) {
             vga_menu_view(0);
             return MENU_EXIT_RESET;

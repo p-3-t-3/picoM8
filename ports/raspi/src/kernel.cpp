@@ -29,6 +29,7 @@ extern "C" {
 #include "core/video.h"
 #include "hid_keys.h"
 #include "menu.h"
+#include "tape_overlay.h"
 #include "fb_draw.h"
 #include "sd_files.h"
 #include "sn76489.h"
@@ -182,29 +183,10 @@ static void emulation_loop(void) {
         if (M->read_input) M->read_input();
 
         M->run_frame();
+        sn76489_audio_flush();
         perf_account(time_us_64() - frame_start);
         pace_frame();
     }
-}
-
-static void draw_joystick_test(uint8_t state) {
-    static const char *labels[] = {
-        "UP     DE9 1   GPIO6", "DOWN   DE9 2   GPIO7",
-        "LEFT   DE9 3   GPIO8", "RIGHT  DE9 4   GPIO9",
-        "FIRE   DE9 6   GPIO16"
-    };
-    fb_draw_begin();
-    vga_clear(C_BG);
-    fb_draw_text(24, 24, "JOYSTICK TEST", C_TEXT, C_BG, 2, 0);
-    fb_draw_text(24, 52, "Atari/C64 | one fire button", C_DIM, C_BG, 1, 0);
-    for (unsigned i = 0; i < 5; ++i) {
-        const bool pressed = (state & (1u << i)) != 0;
-        const int y = 88 + (int)i * 24;
-        fb_draw_text(24, y, labels[i], C_TEXT, C_BG, 1, 0);
-        fb_draw_text(240, y, pressed ? "PRESS" : "---",
-                     pressed ? C_ACCENT : C_DIM, C_BG, 1, 0);
-    }
-    fb_draw_text(24, 224, "Enter = start emulation", C_TEXT, C_BG, 1, 0);
 }
 
 void CRaspiM8Cores::Run(unsigned core) {
@@ -323,24 +305,9 @@ TShutdownMode CKernel::Run(void) {
         vga_menu_view(0);
     }
 
-    if (m_Options.GetAppOptionDecimal("joysticktest", 0) != 0) {
-        m_Logger.Write(FromKernel, LogNotice, "Joystick test; Enter starts emulation");
-        uint8_t previous = 0xffu;
-        while (!usb_keyboard_input_usage_held(HID_ENTER) &&
-               !usb_keyboard_input_usage_held(HID_KP_ENTER)) {
-            const uint8_t state = joystick_read();
-            if (state != previous) {
-                draw_joystick_test(state);
-                previous = state;
-            }
-            usb_keyboard_host_task();
-            sleep_ms(10);
-        }
-        while (usb_keyboard_input_usage_held(HID_ENTER) ||
-               usb_keyboard_input_usage_held(HID_KP_ENTER)) {
-            usb_keyboard_host_task();
-            sleep_ms(1);
-        }
+    if (m_Options.GetAppOptionDecimal("joysticktest", 1) != 0) {
+        m_Logger.Write(FromKernel, LogNotice, "Joystick test; any key starts picoM8");
+        raspim8_joystick_test();
     }
 
     sd_card_init();
@@ -381,6 +348,7 @@ TShutdownMode CKernel::Run(void) {
         }
 
         usb_keyboard_host_task();
+        tape_overlay_prepare(M, (uint32_t)(time_us_64() / 1000u));
         if (video_consume(&vga_framebuffer()[0][0], VGA_FB_W)) {
             if (M->draw_overlay) M->draw_overlay();
         }

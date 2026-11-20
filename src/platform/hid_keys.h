@@ -25,6 +25,8 @@
 
 #define HID_ENTER       0x28
 #define HID_ESC         0x29
+#define HID_F5          0x3E
+#define HID_F6          0x3F
 #define HID_F7          0x40
 #define HID_F8          0x41
 #define HID_SCROLL_LOCK 0x47

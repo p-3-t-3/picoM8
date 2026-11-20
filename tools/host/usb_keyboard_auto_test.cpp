@@ -149,7 +149,7 @@ static void exercise_dispatch(uint8_t port) {
 int main(void) {
     usb_keyboard_host_init();
     assert(active_port == 0 && starts[0] == 1);
-    assert(status().auto_detect && status().probe_remaining_ms == 4000);
+    assert(status().probe_remaining_ms == 4000);
     assert(!gpio_reads); // Native detection does not read the GPIO USB pins.
     exercise_dispatch(0);
     tuh_hid_mount_cb(1, 1, NULL, 0); // A mouse cannot select the port.

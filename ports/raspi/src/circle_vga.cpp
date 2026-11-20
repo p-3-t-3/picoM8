@@ -38,6 +38,7 @@ static uint8_t fb[VGA_FB_H][VGA_FB_W] __attribute__((aligned(16)));
 static CBcmFrameBuffer *screen;
 static volatile window_t machine_window = { 0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE };
 static volatile int menu_active;
+static volatile int scanout_suspended, scanout_busy;
 #if PICOM8_ENABLE_SCANLINES
 static volatile int scanlines_enabled;
 #endif
@@ -151,6 +152,13 @@ void raspim8_vga_scanout_loop(void) {
     for (unsigned y = 0; y < 2 * OUT_H; ++y) put_line(base + y * pitch, black);
 
     for (;;) {
+        while (scanout_suspended) screen->WaitForVerticalSync();
+        scanout_busy = 1;
+        __sync_synchronize();
+        if (scanout_suspended) {
+            scanout_busy = 0;
+            continue;
+        }
         const unsigned back = front ^ 1u;
         uint8_t *dst = base + back * OUT_H * pitch;
         // Snapshot menu state once so geometry, border and filtering agree
@@ -194,6 +202,8 @@ void raspim8_vga_scanout_loop(void) {
                 put_line(row, scanlines && k == win.scale - 1u ? black : line);
         }
 
+        __sync_synchronize();
+        scanout_busy = 0;
         screen->SetVirtualOffset(0, back * OUT_H);
         screen->WaitForVerticalSync();
         front = back;
@@ -231,9 +241,17 @@ void vga_set_scanlines(int enabled) { scanlines_enabled = enabled != 0; }
 int vga_get_scanlines(void) { return scanlines_enabled; }
 #endif
 
-// Nothing to protect on the Pi: no flash writes, no PIO phase to resync.
-void vga_suspend(void) {}
-void vga_resume(void) {}
+// Snapshot loading temporarily borrows the logical framebuffer as staging
+// RAM. Hold the last GPU frame until the render core returns that buffer.
+void vga_suspend(void) {
+    scanout_suspended = 1;
+    __sync_synchronize();
+    while (scanout_busy) __sync_synchronize();
+}
+void vga_resume(void) {
+    __sync_synchronize();
+    scanout_suspended = 0;
+}
 void vga_resync(void) {}
 
 uint8_t (*vga_framebuffer(void))[VGA_FB_W] { return fb; }

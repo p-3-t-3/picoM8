@@ -1,4 +1,4 @@
-#if PICOM8_KEYBOARD_AUTO_USB
+#if !PICOM8_KEYBOARD_MATRIX
 #include <stdio.h>
 #include <string.h>
 #include "fb_draw.h"

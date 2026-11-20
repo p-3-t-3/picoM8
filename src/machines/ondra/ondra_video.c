@@ -31,13 +31,18 @@ static void ondra_capture(void *dst) {
 
 static void ondra_render(const void *snapshot, uint8_t *fb, unsigned pitch) {
     const ondra_video_snapshot_t *snap = (const ondra_video_snapshot_t *)snapshot;
+    uint8_t scratch[ONDRA_FB_W];
 
     unsigned rows = snap->rows;
     if (rows > ONDRA_FB_H) rows = ONDRA_FB_H;
 
     if (!snap->enabled || rows == 0) {
-        for (unsigned y = 0; y < ONDRA_FB_H; ++y)
-            memset(fb + (size_t)y * pitch, 0, ONDRA_FB_W);
+        for (unsigned y = 0; y < ONDRA_FB_H; ++y) {
+            uint8_t *dst = fb + (size_t)y * pitch;
+            uint8_t *row = video_row_begin(y, dst, scratch);
+            memset(row, 0, ONDRA_FB_W);
+            video_row_end(y, dst, row, ONDRA_FB_W);
+        }
         return;
     }
 
@@ -45,7 +50,9 @@ static void ondra_render(const void *snapshot, uint8_t *fb, unsigned pitch) {
     for (unsigned dst_y = 0; dst_y < rows; ++dst_y) {
         unsigned y = rows - dst_y;
         uint8_t low = (uint8_t)((y >> 1) | ((y & 1u) << 7));
-        uint8_t *dst = fb + (size_t)dst_y * pitch;
+        uint8_t *live = fb + (size_t)dst_y * pitch;
+        uint8_t *row = video_row_begin(dst_y, live, scratch);
+        uint8_t *dst = row;
 
         for (unsigned col = 0; col < ONDRA_VIDEO_COLS; ++col) {
             // Sloupec 0 leží na FF00 a s každým dalším se adresa snižuje
@@ -55,10 +62,15 @@ static void ondra_render(const void *snapshot, uint8_t *fb, unsigned pitch) {
             for (int bit = 7; bit >= 0; --bit)
                 *dst++ = (bits & (1u << bit)) ? fg : 0x00;
         }
+        video_row_end(dst_y, live, row, ONDRA_FB_W);
     }
 
-    for (unsigned y = rows; y < ONDRA_FB_H; ++y)
-        memset(fb + (size_t)y * pitch, 0, ONDRA_FB_W);
+    for (unsigned y = rows; y < ONDRA_FB_H; ++y) {
+        uint8_t *dst = fb + (size_t)y * pitch;
+        uint8_t *row = video_row_begin(y, dst, scratch);
+        memset(row, 0, ONDRA_FB_W);
+        video_row_end(y, dst, row, ONDRA_FB_W);
+    }
 }
 
 const video_source_t ondra_video_source = {

@@ -284,6 +284,9 @@ int main(int argc, char **argv) {
         pmd85_bus_reset(1);
         frames(100);
         assert(!pmd85_tape_insert("/pmd85/tapes/demo.pmd"));
+        machine_tape_status_t tape_status;
+        assert(pmd85_machine.tape_status(&tape_status));
+        assert(!strcmp(tape_status.name,"demo.pmd") && tape_status.percent==0);
         frames(200); // Insertion alone must not feed serial input or start DSR playback.
         assert(pmd85_tape_progress_percent()==0 && io_read(0x1f)==0x05);
         type_text("MGLD 00\n");
@@ -302,9 +305,11 @@ int main(int argc, char **argv) {
         }
         assert(!memcmp(machine_ram+0x3000,demo+63,15));
         assert(pmd85_tape_progress_percent()==100);
+        assert(pmd85_machine.tape_status(&tape_status) && tape_status.percent==100);
         assert(io_read(0x1f)==0x05);
         pmd85_bus_reset(0);
         assert(pmd85_tape_progress_percent()==0 && io_read(0x1f)==0x05);
+        assert(pmd85_machine.tape_status(&tape_status) && tape_status.percent==0);
         io_write(0x1f,0xed);
         io_write(0x1f,0x25);
         assert(io_read(0x1f)==0x07);

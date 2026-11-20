@@ -10,6 +10,13 @@
 
 #define VIDEO_START_TSTATES (40 * 128)
 #define FRAME_TSTATES       (312 * 128)
+static uint64_t snapshot_frames, snapshot_tstates;
+void ondra_snapshot_get_time(uint64_t *tstates, uint64_t *frames) {
+    *tstates = snapshot_tstates; *frames = snapshot_frames;
+}
+void ondra_snapshot_set_time(uint64_t tstates, uint64_t frames) {
+    snapshot_tstates = tstates; snapshot_frames = frames;
+}
 
 #ifdef PICOM8_HOST_BUILD
 // Hostitelský běh nemá SD ani menu: jede rovnou vestavěná Tesla V5.
@@ -17,6 +24,7 @@ extern const uint8_t ondra_tesla_v5_a[2048];
 extern const uint8_t ondra_tesla_v5_b[2048];
 
 static void ondra_boot(void) {
+    ondra_snapshot_set_time(0, 0);
     ondra_bus_init(ondra_tesla_v5_a, 2048, ondra_tesla_v5_b, 2048);
 }
 #else
@@ -34,6 +42,7 @@ static int PICOM8_Z80_FUNC(ondra_run_frame)(void) {
     int cycles = 0;
     while (cycles < VIDEO_START_TSTATES) {
         int c = cpu_step();
+        snapshot_tstates += (uint32_t)c;
         devices_advance((uint32_t)c);
         cycles += c;
     }
@@ -51,11 +60,13 @@ static int PICOM8_Z80_FUNC(ondra_run_frame)(void) {
                : FRAME_TSTATES;
     while (cycles < target) {
         int c = cpu_step();
+        snapshot_tstates += (uint32_t)c;
         devices_advance((uint32_t)c);
         cycles += c;
     }
     if (cycles < FRAME_TSTATES)
         devices_advance((uint32_t)(FRAME_TSTATES - cycles));
+    ++snapshot_frames;
     return cycles;
 }
 
@@ -63,6 +74,7 @@ int ondra_reset_frame(void) {
     ondra_bus_reset_audio_latch();
     devices_advance(FRAME_TSTATES);
     video_publish();
+    ++snapshot_frames;
     return FRAME_TSTATES;
 }
 
@@ -73,6 +85,7 @@ static void ondra_read_input(void) {
 }
 
 static void ondra_reset(int cold) {
+    ondra_snapshot_set_time(0, 0);
 #if defined(PICOM8_ENABLE_TAPE) && PICOM8_ENABLE_TAPE
     ondra_tape_file_stop();
 #endif
@@ -95,6 +108,6 @@ const machine_iface_t ondra_machine = {
     .nmi = ondra_request_nmi,
 #ifndef PICOM8_HOST_BUILD
     .menu = &ondra_menu,
-    .draw_overlay = ondra_draw_tape_overlay,
+    .tape_status = ondra_tape_status,
 #endif
 };

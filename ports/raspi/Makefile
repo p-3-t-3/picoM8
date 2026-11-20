@@ -36,13 +36,13 @@ P := $(PICOM8)/src
 
 # --- picoM8 sources shared as they are ---------------------------------
 PICOM8_C := \
-	core/machine_ram.c core/machines.c core/video.c \
+	core/machine_ram.c core/machines.c core/video.c core/esnap.c \
 	cpu/z80/z80_core.c cpu/z80/z80_cycles.c cpu/z80/z80_tables.c \
 	cpu/i8080/i8080_core.c \
 	devices/ay8910.c devices/i8255.c devices/sn76489.c \
 	devices/tms9918.c devices/tms9918_video.c devices/z80ctc.c \
 	machines/ondra/ondra_bus.c machines/ondra/ondra_keyboard.c \
-	machines/ondra/ondra_machine.c machines/ondra/ondra_menu.c \
+	machines/ondra/ondra_machine.c machines/ondra/ondra_menu.c machines/ondra/ondra_snapshot_codec.c \
 	machines/ondra/ondra_video.c \
 	machines/ondra/rom_tesla_v5_a.c machines/ondra/rom_tesla_v5_b.c \
 	machines/pmd85/pmd85_bus.c machines/pmd85/pmd85_keyboard.c \
@@ -54,15 +54,20 @@ PICOM8_C := \
 	machines/msx1/msx1_bus.c machines/msx1/msx1_cartridge.c \
 	machines/msx1/msx1_keyboard.c machines/msx1/msx1_machine.c \
 	machines/msx1/msx1_menu.c machines/msx1/rom_cbios_msx1.c \
-	platform/fb_draw.c platform/menu.c platform/boot_media.c platform/usb_keyboard_input.c
+	machines/sapi1/sapi1_config.c machines/sapi1/sapi1_bus.c \
+	machines/sapi1/sapi1_keyboard.c machines/sapi1/sapi1_video.c \
+	machines/sapi1/sapi1_machine.c machines/sapi1/sapi1_menu.c \
+	machines/sapi1/sapi1_tape.c machines/sapi1/sapi1_roms.c \
+	platform/fb_draw.c platform/tape_overlay.c platform/menu.c platform/boot_media.c platform/usb_keyboard_input.c
 
 PICOM8_CPP := \
-	machines/ondra/bin_files.cpp machines/ondra/builtin_roms.cpp \
+	machines/ondra/bin_files.cpp machines/ondra/builtin_roms.cpp machines/ondra/ondra_snapshot.cpp \
 	machines/ondra/tape_files.cpp \
 	machines/pmd85/pmd85_module.cpp machines/pmd85/pmd85_storage.cpp \
 	machines/pmd85/pmd85_tape.cpp \
 	machines/sordm5/sordm5_storage.cpp \
 	machines/msx1/msx1_storage.cpp \
+	machines/sapi1/sapi1_storage.cpp \
 	platform/sd_files.cpp
 
 # --- raspiM8's own platform layer ---------------------------------------

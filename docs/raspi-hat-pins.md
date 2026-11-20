@@ -37,11 +37,11 @@ HAT PCB has not yet been validated.
 | VGA red | GPIO26 + GPIO27 | 37 + 13 | Tested; weaker + stronger bit |
 | VGA horizontal sync | GPIO3 | 5 | Tested; separate H sync |
 | VGA vertical sync | GPIO2 | 3 | Tested; separate V sync |
-| Joystick up | GPIO6 | 31 | Implemented input; hardware check pending |
-| Joystick down | GPIO7 | 26 | Implemented input; hardware check pending |
-| Joystick left | GPIO8 | 24 | Implemented input; hardware check pending |
-| Joystick right | GPIO9 | 21 | Implemented input; hardware check pending |
-| Joystick fire 1 | GPIO16 | 36 | Implemented input; hardware check pending |
+| Joystick up | GPIO6 | 31 | Tested |
+| Joystick down | GPIO7 | 26 | Tested |
+| Joystick left | GPIO8 | 24 | Tested |
+| Joystick right | GPIO9 | 21 | Tested |
+| Joystick fire 1 | GPIO16 | 36 | Tested |
 | Future joystick fire 2 | GPIO20 | 38 | Reserved; not connected or configured |
 | Mono speaker audio | GPIO12 | 32 | Planned PWM output to filter/amplifier |
 | HDMI/VGA selector | GPIO24 | 18 | Tested boot-time input; low = HDMI, high = VGA |
@@ -84,22 +84,22 @@ of the HAT PCB. Check pin 1 and connector orientation before routing.
 | 18 | GPIO24 | HDMI/VGA selector | Tested |
 | 19 | GPIO10 | VGA blue, weaker bit | Tested |
 | 20 | GND | Common ground | Ground |
-| 21 | GPIO9 | Joystick right | Implemented; hardware check pending |
+| 21 | GPIO9 | Joystick right | Tested |
 | 22 | GPIO25 | Unassigned | Spare |
 | 23 | GPIO11 | VGA blue, stronger bit | Tested |
-| 24 | GPIO8 | Joystick left | Implemented; hardware check pending |
+| 24 | GPIO8 | Joystick left | Tested |
 | 25 | GND | Common ground | Ground |
-| 26 | GPIO7 | Joystick down | Implemented; hardware check pending |
+| 26 | GPIO7 | Joystick down | Tested |
 | 27 | GPIO0 / ID_SD | HAT identification EEPROM SDA | Reserved |
 | 28 | GPIO1 / ID_SC | HAT identification EEPROM SCL | Reserved |
 | 29 | GPIO5 | Expansion I2C SCL | Planned |
 | 30 | GND | Common ground | Ground |
-| 31 | GPIO6 | Joystick up | Implemented; hardware check pending |
+| 31 | GPIO6 | Joystick up | Tested |
 | 32 | GPIO12 | Mono PWM audio to filter/amplifier | Planned |
 | 33 | GPIO13 | Unassigned; not reserved for a second audio channel | Spare |
 | 34 | GND | Common ground | Ground |
 | 35 | GPIO19 | VGA green, stronger bit | Tested |
-| 36 | GPIO16 | Joystick fire 1 | Implemented; hardware check pending |
+| 36 | GPIO16 | Joystick fire 1 | Tested |
 | 37 | GPIO26 | VGA red, weaker bit | Tested |
 | 38 | GPIO20 | Future joystick fire 2 | Reserved; not connected |
 | 39 | GND | Common ground | Ground |
@@ -175,8 +175,7 @@ still needs software integration; it is not enabled merely by adding the HAT.
 
 ### Video selector
 
-GPIO24 low selects HDMI, high selects RGB222 VGA. Use an
-external 10 kOhm pull-down to ground and a switch/jumper to 3.3 V for VGA.
+GPIO24 low selects HDMI, high selects RGB222 VGA. Without the HAT (GPIO24 floating), the Pi always boots to HDMI thanks to the internal pull-down; verified on Pi 3B+. The external 10 kOhm pull-down is therefore optional (DNP).
 Keep this pin an input and ensure its level is stable before boot.
 
 Selection happens at startup/reboot, not live switching. Firmware GPIO

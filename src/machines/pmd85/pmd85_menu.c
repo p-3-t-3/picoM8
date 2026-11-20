@@ -43,8 +43,8 @@ enum {
     ITEM_MONITOR,
     ITEM_MODULE,
     ITEM_TAPE,
-    ITEM_SCREEN,
-    ITEM_SAVE
+    ITEM_SAVE,
+    ITEM_SCREEN
 };
 
 // Rozpracovaný stav monitoru a modulu; prázdná cesta = vestavěný monitor
@@ -201,8 +201,8 @@ static const machine_menu_item_t items[] = {
     [ITEM_MONITOR] = { "Monitor", detail_monitor, NULL },
     [ITEM_MODULE]  = { "ROM modul", detail_module, NULL },
     [ITEM_TAPE]    = { "Kazeta", detail_tape, NULL },
-    [ITEM_SCREEN]  = { "Obraz", detail_screen, swatch_screen },
     [ITEM_SAVE]    = { "Uložit změny", detail_save, NULL },
+    [ITEM_SCREEN]  = { "Obraz", detail_screen, swatch_screen },
 };
 
 static void menu_open(void) {

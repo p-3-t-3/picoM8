@@ -12,7 +12,7 @@
 #define ONDRA_AUDIO_RESET() sn76489_reset()
 #define ONDRA_AUDIO_CASSETTE_RESET(level) sn76489_cassette_reset(level)
 #define ONDRA_AUDIO_ADVANCE(level, tstates) \
-    sn76489_cassette_advance((level), (tstates))
+    sn76489_cassette_clock((level), (tstates))
 #define ONDRA_AUDIO_SET_SOURCES(tone, cassette) \
     sn76489_set_ondra_sources((tone), (cassette))
 #define ONDRA_AUDIO_WRITE(value) sn76489_write(value)
@@ -170,7 +170,8 @@ void ondra_bus_reset(int clear_ram) {
     cpu_reset();
 }
 
-void ondra_bus_advance(uint32_t tstates) {
+// After every instruction; Z80 overlay SRAM like the bus callbacks.
+void PICOM8_Z80_FUNC(ondra_bus_advance)(uint32_t tstates) {
     ONDRA_TAPE_ADVANCE(tstates);
     ONDRA_AUDIO_ADVANCE(cassette_out, tstates);
     if (cassette_out_dirty) {
@@ -200,6 +201,45 @@ void ondra_bus_init(const uint8_t *rom_a, int len_a,
 }
 
 uint8_t *ondra_ram(void) { return machine_ram; }
+
+void ondra_bus_get_state(ondra_bus_state_t *state) {
+    state->port03 = port03;
+    state->port0a = port0a;
+    state->port09 = port09;
+    state->melodik_stb = melodik_stb;
+    state->rows = video_rows;
+    state->sound_tone = sound_tone;
+    state->cassette_out = cassette_out;
+}
+
+void ondra_bus_set_state(const ondra_bus_state_t *state, const uint8_t *rom16k) {
+    socket_a_data = rom16k;
+    socket_b_data = rom16k + ROM_SOCKET_SIZE;
+    socket_a_len = socket_b_len = ROM_SOCKET_SIZE;
+    port03 = state->port03;
+    port0a = state->port0a;
+    port09 = state->port09;
+    melodik_stb = state->melodik_stb;
+    video_enabled = port03 & 1;
+    mp1_enabled = (port03 >> 1) & 1;
+    io_enabled = (port03 >> 2) & 1;
+    selected_8253 = (port03 >> 4) & 3;
+    video_rows = state->rows;
+    sound_tone = state->sound_tone;
+    cassette_out = cassette_out_pending = state->cassette_out;
+    cassette_out_dirty = 0;
+    melodik_busy_cycles = nmi_pending = 0;
+    tape_in = 1;
+    memset(input_rows, 0xFF, sizeof input_rows);
+    ONDRA_AUDIO_CASSETTE_RESET(cassette_out);
+    ONDRA_AUDIO_SET_SOURCES(sound_tone, cassette_out);
+}
+
+void ondra_bus_read_rom(uint32_t offset, uint8_t *data, uint32_t len) {
+    for (uint32_t k = 0; k < len; ++k) data[k] = read_rom((uint16_t)(offset + k));
+}
+
+const uint8_t *ondra_bus_rom_pointer(void) { return socket_a_data; }
 uint8_t  ondra_video_rows(void) { return video_rows; }
 int      ondra_video_enabled(void) { return video_enabled != 0; }
 

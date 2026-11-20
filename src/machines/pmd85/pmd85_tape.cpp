@@ -1,5 +1,6 @@
 #include "pmd85_tape.h"
 #include "pmd85.h"
+#include "../../core/hot_sections.h"
 
 #include <SD.h>
 #include "sd_files.h"
@@ -11,7 +12,8 @@
 static File tape_file;
 static volatile int tape_open;
 static uint8_t tape_ptp;            // 1 = .ptp kontejner s délkami bloků
-static uint8_t tape_end;            // blok s nulovou délkou nebo chyba čtení
+static volatile uint8_t tape_end;   // blok s nulovou délkou nebo chyba čtení
+static char tape_name[SD_FILE_NAME_MAX];
 static volatile uint32_t tape_pos;  // pozice v souboru
 static uint32_t tape_size;
 static uint16_t block_left;         // .ptp: kolik bajtů bloku zbývá
@@ -101,7 +103,8 @@ static void signal_header_byte(uint8_t value) {
     } else leader_count = 0;
 }
 
-static void signal_next_half(void) {
+// Runs only while a tape plays; keep it in flash, out of the SRAM hot path.
+__attribute__((noinline)) static void signal_next_half(void) {
     if (pilot_left) {
         signal_level = pilot_left & 1u;
         --pilot_left;
@@ -129,7 +132,7 @@ static void signal_next_half(void) {
     }
 }
 
-void pmd85_tape_advance(uint32_t tstates) {
+void PICOM8_I8080_FUNC(pmd85_tape_advance)(uint32_t tstates) {
     if (!signal_mode || !tape_open) return;
     if (status_gap < 0xffffu) status_gap += tstates;
     if (!signal_armed) return;
@@ -241,6 +244,7 @@ const char *pmd85_tape_insert(const char *path) {
     // Surová .pmd začíná leaderem 0xFF, kontejner délkou bloku.
     tape_ptp = (first != 0xffu) && looks_like_ptp();
 
+    sd_copy_name(tape_name, sizeof tape_name, sd_base_name(path));
     tape_open = 1;
     pmd85_tape_rewind();
     return NULL;
@@ -249,6 +253,7 @@ const char *pmd85_tape_insert(const char *path) {
 void pmd85_tape_eject(void) {
     if (tape_open) tape_file.close();
     tape_open = 0;
+    tape_name[0] = 0;
     tape_pos = 0;
     tape_size = 0;
     tape_end = 0;
@@ -263,4 +268,11 @@ int pmd85_tape_progress_percent(void) {
     if (!tape_open) return 0;
     if (tape_end || tape_pos >= tape_size) return 100;
     return (int)((uint64_t)tape_pos * 100u / tape_size);
+}
+
+int pmd85_tape_status(machine_tape_status_t *status) {
+    if (!tape_open) return 0;
+    status->name = tape_name;
+    status->percent = pmd85_tape_progress_percent();
+    return 1;
 }

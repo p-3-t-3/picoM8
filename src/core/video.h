@@ -70,6 +70,13 @@ void video_publish(void);
 // Vrátí 0, když od minule žádný nový nepřibyl.
 int  video_consume(uint8_t *fb, unsigned pitch);
 
+// Render core: compose an overlay into scratch rows before committing them to
+// live scanout. Rows outside its range are rendered directly, as usual.
+void video_set_row_overlay(unsigned first, unsigned height,
+                           void (*compose)(unsigned y, uint8_t *row, unsigned width));
+uint8_t *video_row_begin(unsigned y, uint8_t *dst, uint8_t *scratch);
+void video_row_end(unsigned y, uint8_t *dst, uint8_t *row, unsigned width);
+
 // Output backends use this to fill the area outside the scaled image.
 uint8_t video_border_color(void);
 

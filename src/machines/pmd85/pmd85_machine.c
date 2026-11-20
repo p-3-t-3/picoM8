@@ -1,6 +1,8 @@
 #include "pmd85.h"
 #include "../../core/machine.h"
+#include "../../core/hot_sections.h"
 #include "../../cpu/i8080/i8080_adapter.h"
+#include "../../platform/emulation_profile.h"
 
 static const pmd85_variant_t pmd85_variants[PMD85_VARIANT_COUNT] = {
     {
@@ -58,12 +60,15 @@ static void pmd85_read_input(void) {
     pmd85_keyboard_update();
 }
 
-static int pmd85_run_frame(void) {
+static int PICOM8_I8080_FUNC(pmd85_run_frame)(void) {
     uint32_t cycles = 0;
     while (cycles < PMD85_FRAME_TSTATES) {
+        emuprof_begin();
         int c = cpu_step();
+        emuprof_phase(EMUPROF_DEVICES);
         pmd85_bus_advance((uint32_t)c);
         cycles += (uint32_t)c;
+        emuprof_end();
     }
     video_publish();
     return (int)cycles;
@@ -85,4 +90,5 @@ const machine_iface_t pmd85_machine = {
     .run_frame = pmd85_run_frame,
     .reset = pmd85_reset,
     .menu = &pmd85_menu,
+    .tape_status = pmd85_tape_status,
 };

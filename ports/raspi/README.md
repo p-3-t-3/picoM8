@@ -138,13 +138,18 @@ controller types are deferred. Use Atari/C64 wiring on the HAT even when
 running MSX1; the emulated machine does not change the physical pinout.
 
 Rebuild with `pio run -t raspi_selector_sdcard` (or either standalone SD-card
-target) and copy the updated boot files. For the first hardware check, append
-`joysticktest=1` to the existing single line in `cmdline.txt`. The diagnostic
-shows each contact and its DE9/GPIO numbers; neutral must show no presses.
-Check each direction, diagonals, fire, and fire held with a direction. Enter
-continues to machine selection. Remove the option for normal boot. If
-`videotest=1` is also present, the video test runs first and each test waits
-for Enter separately. Repeat on HDMI and VGA, then test a joystick-controlled
+target) and copy the updated boot files. A live joystick diagnostic now appears
+on every boot, before the picoM8 logo, on both HDMI and VGA. It shows Up, Down,
+Left, Right and Fire with their DE9/GPIO numbers; neutral must show no presses.
+Check each direction, diagonals, fire, and fire held with a direction.
+Press any keyboard key, including a modifier, and release it to continue to
+the logo and machine selection. A key already held on entry must be released
+before a fresh press can continue; the acknowledgement does not reach the menu.
+
+No boot option is needed to enable the page. To skip it, append `joysticktest=0`
+to the existing single line in `cmdline.txt`. If `videotest=1` is also present,
+the video test runs first (Enter continues), followed by the joystick page
+(any fresh key continues). Repeat on HDMI and VGA, then test a joystick-controlled
 game on SORD M5 and MSX1. Physical joystick operation is not yet verified.
 
 Host regression checks: `make -C tools/host test-joystick test-keyboard-hotkeys`.

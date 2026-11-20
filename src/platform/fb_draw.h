@@ -5,13 +5,14 @@
 // existovat dvakrát, když přibylo konfigurační menu. Kreslí se přímo do
 // framebufferu (1 bajt/pixel, viz vga_color.h), žádné mezivrstvy.
 //
-// Používá se jen v menu (mimo běžící emulátor). Scanout čte framebuffer
-// průběžně, proto navigace překresluje jen měnící se řádky.
+// Used by menus and overlays on the render core. Scanout reads the live
+// framebuffer continuously; overlays compose text offscreen before copying it.
 // =====================================================================
 #ifndef FB_DRAW_H
 #define FB_DRAW_H
 
 #include <stdint.h>
+#include <stddef.h>
 #include "vga.h"
 
 #ifdef __cplusplus
@@ -41,6 +42,13 @@ void fb_draw_text(int x, int y, const char *s, uint8_t fg, uint8_t bg,
 // Šířka textu v pixelech (znak = 6 px * scale) — pro centrování a pro
 // kontrolu, že se řádek vejde do VGA_FB_W.
 int fb_text_width(const char *s, int scale);
+
+// Single-row text composition for overlays: row -2..6 includes accents.
+// The destination is a caller-owned row, not the live framebuffer.
+void fb_text_scanline(const char *text, int row, uint8_t *pixels, unsigned width,
+                      uint8_t fg, uint8_t bg);
+// UTF-8-safe truncation to font cells, ending with "..." if needed.
+void fb_text_ellipsize(char *dst, size_t size, const char *text, unsigned max_chars);
 
 #ifdef __cplusplus
 }

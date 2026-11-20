@@ -28,4 +28,17 @@
 #define PICOM8_HOT_DATA
 #endif
 
+// Code and tables used only by 8080 machines (PMD 85, SAPI-1). On the Pico
+// they live in a CPU overlay at the top of SRAM: platform/cpu_overlay.c copies
+// them there only when an 8080 machine boots, and a Z80 machine gets that
+// SRAM as heap instead. Nothing here may run before the machine is chosen.
+#if PICOM8_RUN_HOT_FROM_RAM
+#define PICOM8_I8080_FUNC(name) \
+    __attribute__((section(".picom8_i8080.text." #name))) name
+#define PICOM8_I8080_DATA __attribute__((section(".picom8_i8080.rodata")))
+#else
+#define PICOM8_I8080_FUNC(name) name
+#define PICOM8_I8080_DATA
+#endif
+
 #endif

@@ -1,7 +1,7 @@
 # picoM8
 
 Jedna deska, mnoho emulovaných osmibitů:
-Ondra SPO 186, PMD 85, SORD M5, MSX1 a další budou přibývat.
+Ondra SPO 186, PMD 85, SORD M5, MSX1, SAPI-1 a další budou přibývat.
 Procesory, paměti, cartridge, zvukové čipy, obrazové procesory, periferie,
 obrazová pipeline a menu jsou sdílené "součástky";
 každý stroj definuje jejich propojení. Firmware běží na RP2040 s VGA
@@ -10,7 +10,7 @@ nebo na Raspberry Pi s HDMI či RGB222 VGA
 
 Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,
-PMD 85 (85-1/2/2A/3), SORD M5 a MSX1) a teprve vybraný stroj se spustí.
+PMD 85 (85-1/2/2A/3), SORD M5, MSX1 a SAPI-1) a teprve vybraný stroj se spustí.
 Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
 naposledy vybraný stroj zůstává předvolený.
 
@@ -20,6 +20,10 @@ naposledy vybraný stroj zůstává předvolený.
 </p>
 
 ## Funkce
+
+- SAPI-1: ZPS-1/MicroBASIC 2.4, ZPS-2/MIKOS and minimal JPR-1 presets;
+  eight configurable slots, ANK-1/Consul keyboards, AND-1 display and DSM-1
+  `.s1t` cassette loading. See [SAPI-1 setup and controls](docs/sapi1.md).
 
 - kontrakt procesoru `src/cpu/cpu.h`, Z80 i i8080 pod ním;
 - obrazová pipeline snapshot → Core 1 (`src/core/video.*`);
@@ -56,6 +60,10 @@ naposledy vybraný stroj zůstává předvolený.
   snapshot → framebuffer i překlad HID reportu do matice.
 
 Co ještě chybí, je v [docs/roadmap.md](docs/roadmap.md).
+
+Mounted cassettes have a shared top-right overlay: a cassette icon followed
+by `filename: 42%`. Ondra, PMD 85 and SAPI-1 use their actual consumed tape
+position, including rewind and completion. See [cassette overlay](docs/tape-overlay.md).
 
 ## Struktura
 
@@ -105,13 +113,10 @@ Zapojení obrazu, zvuku i klávesnice je věc desky a vybírá se prostředím.
 
 | prostředí | barva | sync | zvuk | klávesnice |
 | --- | --- | --- | --- | --- |
-| `picom8` | RGB222 na GP0–5 | kombinovaný GP6 (VGA 13) | PWM GP7 | PIO-USB GP14/15 |
-| `picom8_usb_native` | totéž | totéž | totéž | microUSB Pica |
-| `picom8_usb_auto` | totéž | totéž | totéž | native USB first, then PIO-USB GP14/15 |
-| `picom8_rgb332` | RGB332: B GP0–1, G GP2–4, R GP5–7 | CSYNC GP8 | PWM GP9 | matice na desce |
-| `picom8_rgb332_usb` | totéž | totéž | totéž | PIO-USB GP14/15 |
+| `picom8` | RGB222 na GP0–5 | kombinovaný GP6 (VGA 13) | PWM GP7 | native USB first, then PIO-USB GP14/15 |
+| `picom8_rgb332` | RGB332: B GP0–1, G GP2–4, R GP5–7 | CSYNC GP8 | PWM GP9 | Bobricius physical matrix keyboard; no USB detection |
 
-The testing build `picom8_usb_auto` probes each port for up to four seconds,
+The standard `picom8` profile uses automatic keyboard detection, probing each port for up to four seconds,
 starting with native USB. It selects a port only after a supported USB HID
 boot keyboard enumerates; no keypress is needed. A status screen appears
 before the logo with both results, the active port, remaining time and USB
@@ -121,15 +126,18 @@ booting. After unplugging a selected keyboard, probing resumes in the
 background, so it can be moved between ports. A mounted keyboard keeps its
 port selected; only one controller runs at a time. Hubs and non-boot HID
 keyboards retain the existing limitations. Existing wiring and keyboard
-power requirements are unchanged. The two fixed-port builds remain available.
+power requirements are unchanged. The Bobricius `picom8_rgb332` profile
+uses its physical matrix keyboard and boots directly without USB detection.
 
-Build with `pio run -e picom8_usb_auto`; flash
-`.pio/build/picom8_usb_auto/firmware.uf2`. On hardware, verify native-only,
+Build with `pio run` or `pio run -e picom8`; flash
+`.pio/build/picom8/firmware.uf2`. For RGB332, build with
+`pio run -e picom8_rgb332` and flash `.pio/build/picom8_rgb332/firmware.uf2`.
+On hardware, verify native-only,
 GPIO-only, both connected (native wins at startup), no keyboard followed by
 late connection, and moving the keyboard between ports. Check the status
 screen and logo sequence, menu keys, video stability and emulator input
 after several retries. The probe timeout can be tuned with
-`PICOM8_USB_PROBE_MS` in the auto keyboard profile.
+`PICOM8_USB_PROBE_MS` in the build flags.
 
 RGB222 používá dvoubitové kanály. Deska RGB332 má osmibitový rezistorový
 DAC se třemi bity pro červenou a zelenou, dvěma pro modrou a jedním
@@ -158,33 +166,51 @@ It also runs the real RGB register-loading sequence against an autopull/FIFO
 model and checks complete pixel lines, including setup after restarting.
 User hardware testing confirms XGA output and scanlines on Pico and on
 both Pi HDMI and RGB222 VGA outputs, with matching scanline appearance.
+
+Pi builds show a live joystick diagnostic before the boot logo. All four
+directions and Fire are visible with their contact states and DE9/GPIO labels.
+Press and release any keyboard key to start picoM8. See `ports/raspi/README.md`
+for the connector wiring, diagnostic checks and optional boot-page bypass.
 When checking another board, verify 1024x768 near 60 Hz, all
 four picture edges remain visible, both zoom modes and scanlines work,
 and keyboard/audio/tape remain stable while running each machine.
 
-Deska s CSYNC odpovídá cíli `PICOMPUTER` + `USE_VGA` projektu
-[MCUME](https://github.com/Jean-MarcHarvengt/MCUME), odkud je přebrané
-rozložení maticové klávesnice: 36 kláves, sloupce GP20, GP21, GP22, GP26,
-GP27, GP28, řádky GP14–GP19. Matice si bere GP14/GP15, takže s PIO-USB
-nejde zapnout současně; `picom8_rgb332_usb` je pro desku s neosazenou
-maticí. Profil `picom8_rgb332` používá matici a TinyUSB je v něm vypnutý.
+The Bobricius RGB332 build scans its physical 6×6 keyboard matrix: columns
+GP20, GP21, GP22, GP26, GP27, GP28; rows GP15, GP17, GP14, GP16, GP18, GP19.
+Its GPIO USB host is excluded, leaving GP14/GP15 for the matrix. The native
+USB host and USB detection screen are also excluded from this build.
 
-Číslice ani F-klávesy na klávesnici nejsou, proto má tři vrstvy:
+The physical keyboard provides three layers:
 
-| vrstva | jak | co dává |
+| Layer | Activation | Keys |
 | --- | --- | --- |
-| základní | — | písmena, `.`, Enter, Backspace, mezera, kurzory |
-| FN | drží se ALT | číslice na horní řadě, symboly pod nimi |
-| F | dlouhý stisk ALT přepne (svítí LED) | F1–F12, Esc, Tab, `;`, `=`, M = Scroll Lock/menu |
+| Base | Normal | Letters, period, Enter, Backspace, Space, arrows |
+| FN | Hold ALT | Numbers and symbols |
+| F | Hold and release ALT alone for at least 600 ms | F1–F12, Esc, Tab, symbols; M opens the menu |
 
-In the F layer, `M` opens the emulator menu (Scroll Lock), without SHIFT.
-SHIFT acts as Ctrl for the emulated machine.
+The GP25 LED indicates the F layer. In that layer, SHIFT acts as Ctrl and
+M emits Scroll Lock without needing SHIFT. Hold ALT alone again to return
+to the base layer. Host PS/2 and fixed-port USB profiles remain removed.
+
+`make -C tools/host test-matrix-keyboard` verifies matrix scanning,
+debouncing, layer selection and the menu shortcut on the host.
 
 SD karta používá SPI1: SCK GP10, MOSI GP11, MISO GP12, CS GP13. ROM profily
 Ondry patří do `/ondra/roms` jako dvojice `jmeno_a.rom`/`jmeno_b.rom`; BIN
 soubory patří do `/ondra/bins`; TAP kazety patří do `/ondra/tapes`. Po výběru
 Ondry firmware ukáže výběr EPROM a po deseti sekundách bez klávesy pokračuje
 s výchozí volbou.
+
+Ondra BIN files with a start block initialize a fresh machine and run the
+selected monitor for 50 emulated frames before applying the BIN and jumping
+to its start address. This initializes video, stack and system variables when
+switching between games. Data-only BIN files keep the current CPU, tape and
+peripheral state, using the loader's existing RAM mapping behavior.
+BIN contents are staged before changing the machine, so malformed files and
+SD read failures preserve the running program. Overlapping blocks retain their
+last write, and addresses outside BIN blocks keep their initialized contents.
+`make -C tools/host test-ondra-bins` checks these cases and sequential game
+loads against the five ROM sets in the adjacent webulator checkout.
 
 PMD 85 opens a model selector at startup. All four models share
 `/pmd85/roms`, `/pmd85/modules` and `/pmd85/tapes` on Pico and Raspberry Pi:
@@ -263,6 +289,49 @@ the third copy at 3x, or the fourth at 4x. Every source row remains visible,
 and image geometry and timing stay the same. Menus and the boot logo
 remain unfiltered. Scanlines default to Off and survive an emulated
 machine reset, but restarting/power cycling the device restores Off.
+
+Ondra's Scroll Lock menu groups media first (EPROM, BIN, TAPE, Uložit změny),
+then display options (Monitor, Scanlines), NMI and Reset, Snapshot, and finally
+Restart picoM8. PMD likewise places Uložit změny before its display options.
+
+Ondra supports webulator-compatible ESNAP 1.0 snapshots (`.esnap`).
+Put files in `/ondra/esnaps/` on the SD card and choose `Snapshot` in Ondra's
+Scroll Lock menu (`Uložit / načíst stav`). The submenu starts with `Save snapshot`,
+followed by the saved files; select a filename to load it. Saving refreshes the
+list, and Esc returns to the main menu. Save is available even before the first
+snapshot exists. `Save snapshot` creates the first free
+`ondra-0001.esnap` through `ondra-9999.esnap` in that folder. Existing files
+are never overwritten. The previous OSN format is no longer supported.
+
+ESNAP uses the machine-independent `EMUSNAP\0` container with little-endian
+component blocks. Ondra schema 1 identifies `ondra-spo186`, variant `default`,
+and stores CPU state, 64 KB RAM, 16 KB embedded ROM, machine latches,
+64-bit CPU T-state/frame counters, SN76489 registers and Q0.32 phases, and
+an optional paused UI hint. A paused snapshot stays in the menu until Esc.
+Separate ROM files are not needed when loading. Optional JSON metadata is
+skipped on Pico; native saves identify their producer as `picoM8`.
+
+The required `CPU ` instance 0 block is 40 bytes: an 8-byte architecture
+envelope (`Z80 `, state version 1, zero CPU flags) followed by the 32-byte
+Z80 state. The former `CPUZ` block is no longer supported.
+
+The loader checks machine identity, schemas, lengths, required components,
+duplicates, per-block CRC32 and the whole-container CRC32 before replacing
+machine state. Unknown optional components can be skipped; unknown required
+components are rejected. Saves use a temporary file and read-back verification
+before rename. Current Ondra schema 1 has no tape identity, position or decoder
+state: stop playback/recording before saving; loading stops any current tape.
+Future tape-state support is tracked in `docs/roadmap.md`.
+
+`make -C tools/host test-ondra-menu` checks the real Snapshot submenu, including
+empty folders, refreshing after saves, file selection, cancellation and errors.
+`make -C tools/host test-ondra-snapshots` checks native import/export,
+failure handling, exact fixed-point state, deterministic execution and Pi
+display suspension. `make -C tools/host test-ondra-web-snapshots` also checks
+interchange using the real ESNAP webulator sources at `../ondraspo186`
+(override `ESNAP_REFERENCE` to use another checkout). Pico builds are the
+first ESNAP firmware delivery; SD writes and keyboard/menu interaction need
+verification on physical hardware.
 
 Bity 6-7 každého bajtu videoRAM PMD 85 jsou barevný atribut šestice
 pixelů. Položka „Obraz“ v menu přepíná, jak se atribut zobrazí — stejně

@@ -1,4 +1,4 @@
-#if defined(PICOM8_KEYBOARD_AUTO_USB) && PICOM8_KEYBOARD_AUTO_USB
+#if !PICOM8_KEYBOARD_MATRIX
 #include "tusb.h"
 #include "host/hcd.h"
 

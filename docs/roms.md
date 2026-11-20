@@ -11,6 +11,7 @@ soubor je záznam, odkud jsou a na základě čeho se šíří.
 | PMD 85-1 | `src/machines/pmd85/rom_monit1.c` | monitor `monit1.rom` | svolení, níž |
 | SORD M5 | `src/machines/sordm5/rom_sord_monitor.c` | monitor M5 | níž |
 | SORD M5 | `src/machines/sordm5/rom_sord_basic.c` | cartridge BASIC-F | níž |
+| SAPI-1 | `src/machines/sapi1/sapi1_roms.c` | MicroBASIC 2.4 (REM-1/2K and JPR-1/1K), Monitor V4.0F + MIKOS V4.0H | provenance below |
 
 ## MSX1 — C-BIOS
 
@@ -101,7 +102,31 @@ hardware:
 Výměna systémové ROM obnoví stav po zapnutí, stejně jako výměna ROM
 ve vypnutém počítači.
 
-## Vlastní sestavení s obrazy ROM
+## SAPI-1 — MicroBASIC and MIKOS
+
+`src/machines/sapi1/sapi1_roms.c` contains three unchanged 4096-byte images
+from the SAPI-1 webulator's `eprom/` directory:
+
+| Image | SHA-256 |
+| --- | --- |
+| MicroBASIC 2.4, REM-1/2K | `5b8e99a9e1f54e2543672716fbca44002c3afd2205fc92a0503418714ddeef6f` |
+| MicroBASIC 2.4, JPR-1/1K | `21f5164fa60963b60c082be8beb7b6e98fc0a41906de341ee4c5d6186beba3d5` |
+| Monitor V4.0F + MIKOS V4.0H | `db4871bc09c96d77e4ef62c17056ac22e02d996b87d288da6072ddf438172028` |
+
+The webulator documents the MicroBASIC images as reconstructions of the
+published [standard Intel HEX](https://www.sapi.cz/sapi/data/mb_24_hex.php)
+and [1K variant Intel HEX](https://www.sapi.cz/sapi/data/mb_24_1k_hex.php).
+Its `SOURCES.md` and `src/rom.js` record the historical firmware provenance
+and hashes. These firmware images retain their original authorship and are
+not covered by picoM8's MIT license.
+
+`tools/import_sapi1_assets.py` verifies the pinned hashes before generating
+the C arrays. It also imports the webulator's 5×7 AND-1 font approximation.
+All ROM selections can be replaced by user-supplied `.rom`/`.bin` files in
+`/sapi1/roms`; see [SAPI-1 configuration](sapi1.md) for decoded windows and
+the difference between the two MicroBASIC RAM variants.
+
+## Generating other ROM arrays
 
 Vestavěné obrazy jsou v `src/machines/*/rom_*.c`. Skript `scripts/bin2c.py`
 převede `.rom` soubor na C pole pro vlastní sestavení firmwaru. Bez vestavěné

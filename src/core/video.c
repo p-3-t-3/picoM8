@@ -14,6 +14,27 @@
 // z rozepsaných dat.
 static const video_source_t *src;
 
+static unsigned overlay_first, overlay_height;
+static void (*overlay_compose)(unsigned y, uint8_t *row, unsigned width);
+
+void video_set_row_overlay(unsigned first, unsigned height,
+                           void (*compose)(unsigned y, uint8_t *row, unsigned width)) {
+    overlay_first = first;
+    overlay_height = height;
+    overlay_compose = compose;
+}
+
+uint8_t *video_row_begin(unsigned y, uint8_t *dst, uint8_t *scratch) {
+    return overlay_compose && y >= overlay_first && y - overlay_first < overlay_height
+        ? scratch : dst;
+}
+
+void video_row_end(unsigned y, uint8_t *dst, uint8_t *row, unsigned width) {
+    if (row == dst) return;
+    if (overlay_compose) overlay_compose(y, row, width);
+    memcpy(dst, row, width);
+}
+
 uint8_t video_border_color(void) {
     return src && src->border_color ? src->border_color() : 0;
 }
@@ -43,6 +64,7 @@ int video_init(const video_source_t *source) {
     ready_slot = -1;
     read_slot = -1;
     dropped = 0;
+    video_set_row_overlay(0, 0, NULL);
     slot_count = (source->snapshot_slots == 1) ? 1 : 2;
 
     for (int i = 0; i < 2; ++i) {

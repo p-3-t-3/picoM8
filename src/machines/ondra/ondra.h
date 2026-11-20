@@ -45,6 +45,14 @@ void     ondra_request_nmi(void);
 int      ondra_take_nmi(void);
 int      ondra_reset_frame(void);
 
+typedef struct {
+    uint8_t port03, port0a, port09, melodik_stb, rows, sound_tone, cassette_out;
+} ondra_bus_state_t;
+void ondra_bus_get_state(ondra_bus_state_t *state);
+void ondra_bus_set_state(const ondra_bus_state_t *state, const uint8_t *rom16k);
+void ondra_bus_read_rom(uint32_t offset, uint8_t *data, uint32_t len);
+const uint8_t *ondra_bus_rom_pointer(void);
+
 // --- obraz (ondra_video.c) ---
 typedef enum {
     ONDRA_MONITOR_WHITE = 0,
@@ -62,7 +70,7 @@ const char *ondra_monitor_color_name(int index);
 extern const machine_menu_t ondra_menu;
 int ondra_menu_prepare(void);
 void ondra_boot_selected(void);         // Core 0: EPROM z prepare()
-void ondra_draw_tape_overlay(void);
+int ondra_tape_status(machine_tape_status_t *status);
 
 #ifdef __cplusplus
 }

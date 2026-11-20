@@ -1067,6 +1067,20 @@ void PICOM8_Z80_FUNC(z80_set_state)(const z80_state_t *s) {
 }
 
 // --- lehké přístupy pro smyčku stroje (hot path) ---
+void z80_get_snapshot_state(z80_snapshot_state_t *s) {
+    z80_get_state(&s->registers);
+    s->delayed_di = do_delayed_di;
+    s->delayed_ei = do_delayed_ei;
+    s->cycle_counter = cycle_counter;
+}
+
+void z80_set_snapshot_state(const z80_snapshot_state_t *s) {
+    z80_set_state(&s->registers);
+    do_delayed_di = s->delayed_di;
+    do_delayed_ei = s->delayed_ei;
+    cycle_counter = s->cycle_counter;
+}
+
 int PICOM8_Z80_FUNC(z80_get_pc)(void) { return pc; }
 int PICOM8_Z80_FUNC(z80_get_iff1)(void) { return iff1; }
 int PICOM8_Z80_FUNC(z80_pending_delayed_ei)(void) { return do_delayed_ei; }

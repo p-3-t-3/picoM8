@@ -56,7 +56,18 @@ typedef struct {
     void (*open)(void);                 // otevření menu, smí být NULL
     machine_menu_result_t (*select)(int index);
     void (*cancel)(void);               // Esc bez uložení, smí být NULL
+    // Insert shared controls before these machine-item indices. Zero or an
+    // out-of-range index keeps the default placement after machine items.
+    int scanlines_before;
+    int reset_before;
 } machine_menu_t;
+
+/* Render-core query: the name remains valid until the next menu operation.
+ * Position is consumed tape data, independent of SD buffering. */
+typedef struct {
+    const char *name;
+    int percent;
+} machine_tape_status_t;
 
 typedef struct {
     const char *name;               // "Ondra SPO 186", "PMD 85.1", ...
@@ -87,6 +98,7 @@ typedef struct {
     void (*nmi)(void);              // emulation core, after the menu NMI action
     const machine_menu_t *menu;     // Core 1, vlastní položky menu
     void (*draw_overlay)(void);     // Core 1, po vykreslení snímku
+    int (*tape_status)(machine_tape_status_t *status); // 0 = no cassette mounted
 } machine_iface_t;
 
 // Seznam strojů, ze kterého se vybírá po úvodní animaci (core/machines.c).

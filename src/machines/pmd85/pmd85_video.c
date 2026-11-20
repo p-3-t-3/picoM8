@@ -92,12 +92,15 @@ static void pmd85_render(const void *snapshot, uint8_t *fb, unsigned pitch) {
     const pmd85_video_snapshot_t *snap =
         (const pmd85_video_snapshot_t *)snapshot;
     const pmd85_palette_t *palette = palette_for_mode(snap->video_mode);
+    uint8_t scratch[PMD_FB_W];
 
     for (unsigned y = 0; y < PMD_FB_H; ++y) {
         // Framebuffer čte DMA průběžně, takže každý pixel se smí zapsat jen
         // jednou. Mazání celého řádku předem by rozsvícené body na chvilku
         // zhaslo a trefený scanline pak na obrazovce problikne.
-        uint8_t *dst = fb + (size_t)y * pitch;
+        uint8_t *live = fb + (size_t)y * pitch;
+        uint8_t *row = video_row_begin(y, live, scratch);
+        uint8_t *dst = row;
         memset(dst, 0, PMD_X0);
         dst += PMD_X0;
 
@@ -110,6 +113,7 @@ static void pmd85_render(const void *snapshot, uint8_t *fb, unsigned pitch) {
                 *dst++ = (value & bit) ? fg : 0x00;
         }
         memset(dst, 0, PMD_FB_W - PMD_X0 - PMD85_SCREEN_W);
+        video_row_end(y, live, row, PMD_FB_W);
     }
 }
 

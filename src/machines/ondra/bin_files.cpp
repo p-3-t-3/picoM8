@@ -2,13 +2,16 @@
 
 #include <SD.h>
 #include "sd_files.h"
+#include "vga.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 extern "C" {
 #include "ondra.h"
+#include "../../cpu/z80/z80.h"
 #include "usb_keyboard_host.h"
+extern const machine_iface_t ondra_machine;
 }
 
 typedef struct {
@@ -42,11 +45,20 @@ static int read_u16(File &file, uint16_t *value) {
     return 1;
 }
 
-static int validate_bin(File &file, bin_info_t *info) {
-    memset(info, 0, sizeof *info);
-    uint32_t pos = 0;
-    uint32_t total = file.size();
+// Borrow the paused logical framebuffer rather than allocating another 64 KB
+// on Pico. A bitmap tracks written addresses so monitor-initialized RAM and
+// gaps between BIN blocks survive. Overlapping blocks keep their last write.
+static const size_t BIN_RAM_SIZE = 65536;
+static const size_t BIN_MASK_SIZE = BIN_RAM_SIZE / 8;
+static_assert(VGA_FB_W * VGA_FB_H >= BIN_RAM_SIZE + BIN_MASK_SIZE,
+              "BIN staging requires 72 KB of logical framebuffer");
+static const int ONDRA_BIN_WARMUP_FRAMES = 50;
 
+static int stage_bin(File &file, bin_info_t *info, uint8_t *data, uint8_t *mask) {
+    memset(info, 0, sizeof *info);
+    memset(mask, 0, BIN_MASK_SIZE);
+    uint32_t pos = 0;
+    const uint32_t total = file.size();
     while (pos < total) {
         uint8_t type;
         if (!read_u8(file, &type)) {
@@ -54,103 +66,81 @@ static int validate_bin(File &file, bin_info_t *info) {
             return 0;
         }
         ++pos;
-
         if (type == 0x01) {
-            uint16_t addr;
-            uint16_t len;
-            if (!read_u16(file, &addr) || !read_u16(file, &len)) {
+            uint16_t addr, len;
+            if (total - pos < 4 || !read_u16(file, &addr) || !read_u16(file, &len)) {
                 set_error("Neocekavany konec hlavicky bloku");
                 return 0;
             }
             pos += 4;
-            if ((uint32_t)addr + (uint32_t)len > 0x10000u) {
+            if ((uint32_t)addr + len > BIN_RAM_SIZE) {
                 set_error("BIN blok presahuje RAM");
                 return 0;
             }
-            if (pos + len > total) {
+            if (len > total - pos) {
                 set_error("BIN blok je kratsi nez hlavicka");
                 return 0;
             }
-            pos += len;
-            if (!file.seek(pos)) {
-                set_error("BIN nelze cist");
-                return 0;
+            for (uint32_t done = 0; done < len;) {
+                size_t part = len - done;
+                if (part > 128) part = 128;
+                uint32_t start = (uint32_t)addr + done;
+                if (!read_exact(file, data + start, part)) {
+                    set_error("Chyba pri cteni BIN bloku");
+                    return 0;
+                }
+                for (uint32_t offset = start; offset < start + part; ++offset)
+                    mask[offset >> 3] |= (uint8_t)(1u << (offset & 7));
+                done += (uint32_t)part;
+                usb_keyboard_host_task();
             }
-            usb_keyboard_host_task();
+            pos += len;
             ++info->blocks;
         } else if (type == 0x02) {
-            if (!read_u16(file, &info->start)) {
+            if (total - pos < 2 || !read_u16(file, &info->start)) {
                 set_error("Neocekavany konec start bloku");
                 return 0;
             }
             info->has_start = 1;
-            return 1;
+            return 1; // The start block terminates a BIN, as in the monitor.
         } else {
             set_error("Neznamy typ BIN bloku");
             return 0;
         }
     }
-
     if (info->blocks > 0) return 1;
     set_error("Prazdny BIN");
     return 0;
 }
 
-static int apply_bin(File &file, const bin_info_t *info) {
-    if (!file.seek(0)) {
-        set_error("BIN nelze cist");
-        return 0;
+static void fresh_machine(void) {
+    // The menu owns execution while the emulation core waits. Run one
+    // emulated second so the selected monitor initializes ports, video,
+    // stack and system variables before a self-starting BIN takes over.
+    // A Z80 RESET leaves several registers undefined/preserved. Match the
+    // emulator's initial power-on values instead of inheriting a previous BIN.
+    z80_state_t power_on = {};
+    z80_set_state(&power_on);
+    ondra_machine.reset(1);
+    for (int frame = 0; frame < ONDRA_BIN_WARMUP_FRAMES; ++frame) {
+        ondra_machine.run_frame();
+        if ((frame & 7) == 0) usb_keyboard_host_task();
     }
+}
 
-    uint8_t buf[128];
-    uint32_t pos = 0;
-    uint32_t total = file.size();
+static void apply_bin(const bin_info_t *info, const uint8_t *data, const uint8_t *mask) {
+    if (info->has_start) fresh_machine();
+    // Data-only BINs keep the current CPU, tape and peripheral state.
+    // Preserve the existing loader's RAM mapping behavior for both forms.
     ondra_map_ram();
-
-    while (pos < total) {
-        uint8_t type;
-        if (!read_u8(file, &type)) {
-            set_error("Neocekavany konec BIN");
-            return 0;
-        }
-        ++pos;
-
-        if (type == 0x01) {
-            uint16_t addr;
-            uint16_t len;
-            if (!read_u16(file, &addr) || !read_u16(file, &len)) {
-                set_error("Neocekavany konec hlavicky bloku");
-                return 0;
-            }
-            pos += 4;
-
-            uint16_t done = 0;
-            while (done < len) {
-                size_t want = (size_t)(len - done);
-                if (want > sizeof buf) want = sizeof buf;
-                if (!read_exact(file, buf, want)) {
-                    set_error("Chyba pri cteni BIN bloku");
-                    return 0;
-                }
-                ondra_write_ram((uint16_t)(addr + done), buf, want);
-                done = (uint16_t)(done + want);
-            }
-            pos += len;
-        } else if (type == 0x02) {
-            uint16_t start;
-            if (!read_u16(file, &start)) {
-                set_error("Neocekavany konec start bloku");
-                return 0;
-            }
-            ondra_jump(start);
-            return 1;
-        } else {
-            set_error("Neznamy typ BIN bloku");
-            return 0;
-        }
+    for (uint32_t offset = 0; offset < BIN_RAM_SIZE;) {
+        if (!(mask[offset >> 3] & (1u << (offset & 7)))) { ++offset; continue; }
+        uint32_t start = offset++;
+        while (offset < BIN_RAM_SIZE && offset - start < 128 &&
+               (mask[offset >> 3] & (1u << (offset & 7)))) ++offset;
+        ondra_write_ram((uint16_t)start, data + start, (uint16_t)(offset - start));
     }
-
-    return !info->has_start;
+    if (info->has_start) ondra_jump(info->start);
 }
 
 void ondra_bin_files_init(void) {
@@ -192,11 +182,16 @@ int ondra_bin_file_load(const char *path) {
         return 0;
     }
 
+    vga_suspend();
+    uint8_t *data = &vga_framebuffer()[0][0];
+    uint8_t *mask = data + BIN_RAM_SIZE;
     bin_info_t info;
-    int ok = validate_bin(file, &info);
-    if (ok) ok = apply_bin(file, &info);
+    int ok = stage_bin(file, &info, data, mask);
     file.close();
-
+    // No BIN file operations or staging failures remain after this point.
+    if (ok) apply_bin(&info, data, mask);
+    vga_clear(0);
+    vga_resume();
     if (!ok) return 0;
     last_started = info.has_start;
     last_start = info.start;

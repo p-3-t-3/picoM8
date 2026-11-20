@@ -1,4 +1,4 @@
-// Volitelny backend klavesnice: TinyUSB HID host nebo PS/2 receiver.
+// HID input frontend: USB auto-selection or the Bobricius matrix keyboard.
 #ifndef USB_KEYBOARD_HOST_H
 #define USB_KEYBOARD_HOST_H
 
@@ -53,7 +53,6 @@ typedef struct {
     uint8_t tuh_enum_state;
     uint8_t dev_addr;
     uint8_t instance;
-    uint8_t auto_detect;
     uint8_t backend;             // 0 = native USB, 1 = GPIO PIO-USB
     uint8_t port_connected;
     uint8_t probe_result[2];
