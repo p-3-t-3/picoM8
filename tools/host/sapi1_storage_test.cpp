@@ -15,6 +15,7 @@ static int item_id(const char *label) {
 }
 extern "C" {
 void menu_message(const char *, const char *) { ++messages; }
+void menu_set_subtitle(const char *) {}
 int menu_select_list(const char *title, const char *, int count, int,
                      menu_row_fn row, void *ctx, unsigned) {
     assert(event_index < events.size());

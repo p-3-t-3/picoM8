@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 static sd_file_entry_t entries[2];
 static const char *names[]={"alpha.esnap","beta.esnap"};
@@ -20,8 +21,8 @@ int sd_file_browser_scan(const char *dir,const char *ext) {
     assert(!held && !strcmp(dir,"/ondra/esnaps") && !strcmp(ext,"esnap"));
     held=1;
     for(int i=0;i<files;++i) {
-        snprintf(entries[i].name,sizeof entries[i].name,"%s",names[i]);
         snprintf(entries[i].path,sizeof entries[i].path,"%s/%s",dir,names[i]);
+        entries[i].name=sd_base_name(entries[i].path);
         entries[i].flags=invalid;
     }
     return files!=0; // A missing/empty folder must still allow saving.
@@ -35,6 +36,7 @@ void sd_file_browser_release(void) {
 }
 int sd_file_entry_usable(const sd_file_entry_t *entry) { return entry && !entry->flags; }
 const char *sd_file_entry_error(const sd_file_entry_t *entry) { (void)entry; return "Long path"; }
+const char *sd_card_last_error(void) { return "No folder"; }
 const char *sd_base_name(const char *path) {
     const char *p=strrchr(path,'/'); return p?p+1:path;
 }
@@ -43,7 +45,9 @@ int menu_select_list(const char *title,const char *unit,int count,int selected,
     assert(!strcmp(title,"Snapshot - Ondra") && !strcmp(unit,"Stav"));
     assert(flags&MENU_FLAG_CANCEL); assert(count==files+1 && selected>=0);
     char line[128]; row(0,line,sizeof line,ctx); assert(!strcmp(line,"Uložit snapshot"));
-    for(int i=0;i<files;++i) { row(i+1,line,sizeof line,ctx); assert(!strcmp(line,names[i])); }
+    for(int i=0;i<files;++i) { // the shared "SD  name  size B" rows
+        row(i+1,line,sizeof line,ctx); assert(!strncmp(line,"SD",2) && strstr(line,names[i]));
+    }
     assert(choice_at<choice_count);
     int choice=choices[choice_at++]; assert(choice<count); return choice;
 }
@@ -63,12 +67,6 @@ int ondra_snapshot_paused(void) { return paused; }
 /* Other menu actions are linked but must never run in these scenarios. */
 #define UNUSED(type,name,args,result) type name args { assert(!"Unexpected action: " #name); return result; }
 #define UNUSED_VOID(name,args) void name args { assert(!"Unexpected action: " #name); }
-UNUSED_VOID(ondra_bin_files_init,(void))
-UNUSED_VOID(ondra_bin_files_release,(void))
-UNUSED(int,ondra_bin_file_count,(void),0)
-UNUSED(const char *,ondra_bin_file_name,(int i),"")
-UNUSED(const char *,ondra_bin_file_path,(int i),"")
-UNUSED(uint32_t,ondra_bin_file_size,(int i),0)
 UNUSED(int,ondra_bin_file_load,(const char *p),0)
 UNUSED(const char *,ondra_bin_file_last_error,(void),"")
 UNUSED_VOID(ondra_rom_profiles_init,(void))
@@ -77,14 +75,7 @@ UNUSED(int,ondra_rom_default_profile,(void),0)
 UNUSED(const ondra_rom_profile_t *,ondra_rom_profile_get,(int i),NULL)
 UNUSED(int,ondra_rom_profile_prepare,(int i),0)
 UNUSED(const char *,ondra_rom_profile_last_error,(void),"")
-UNUSED_VOID(ondra_tape_files_init,(void))
-UNUSED_VOID(ondra_tape_files_release,(void))
-UNUSED(int,ondra_tape_file_count,(void),0)
-UNUSED(const char *,ondra_tape_file_name,(int i),"")
-UNUSED(const char *,ondra_tape_file_path,(int i),"")
-UNUSED(uint32_t,ondra_tape_file_size,(int i),0)
-UNUSED(int,ondra_tape_file_validate,(int i),0)
-UNUSED(int,ondra_tape_file_play,(int i),0)
+UNUSED(int,ondra_tape_file_play,(const char *p),0)
 UNUSED_VOID(ondra_tape_file_stop,(void))
 UNUSED(ondra_tape_state_t,ondra_tape_file_state,(void),ONDRA_TAPE_STOPPED)
 UNUSED(int,ondra_tape_file_progress_percent,(void),0)
@@ -94,8 +85,8 @@ UNUSED(int,ondra_monitor_color_get,(void),0)
 UNUSED_VOID(ondra_monitor_color_set,(int i))
 UNUSED(const char *,ondra_monitor_color_name,(int i),"")
 UNUSED_VOID(ondra_snapshot_set_time,(uint64_t t,uint64_t f))
-UNUSED(int,sd_name_compare,(const char *a,const char *b),0)
-UNUSED_VOID(menu_set_subtitle,(const char *p))
+int sd_name_compare(const char *a,const char *b) { return strcasecmp(a,b); }
+void menu_set_subtitle(const char *p) { (void)p; }  /* a missing folder is reported here */
 UNUSED_VOID(fb_draw_begin,(void))
 UNUSED_VOID(fb_fill_rect,(int x,int y,int w,int h,uint8_t c))
 UNUSED_VOID(fb_draw_text,(int x,int y,const char *p,uint8_t fg,uint8_t bg,int scale,int opaque))

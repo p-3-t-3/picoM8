@@ -77,8 +77,8 @@ static void reset(void) {
 }
 static void add(const char *name, uint32_t size, uint8_t flags) {
     sd_file_entry_t *e = &files[file_count++];
-    snprintf(e->name, sizeof e->name, "%s", name);
     snprintf(e->path, sizeof e->path, "/roms/%s", name);
+    e->name = sd_base_name(e->path);
     e->size = size;
     e->flags = flags;
 }

@@ -4,7 +4,7 @@
 #include "mz800.h"
 #include "../../platform/menu.h"
 #include "../../platform/settings.h"
-#include "../../platform/sd_files.h"
+#include "../../platform/sd_pick.h"
 #include "../../platform/vga.h"
 
 #include <stdio.h>
@@ -71,53 +71,24 @@ int mz800_menu_prepare(void) {
 }
 
 // --- cassette ---------------------------------------------------------
-static void tape_row(int index, char *line, size_t size, void *ctx) {
-    int first = *(const int *)ctx;
-    if (first && index == 0) {
-        snprintf(line, size, "-- vyjmout kazetu");
-        return;
-    }
-    const sd_file_entry_t *entry = sd_file_browser_get(index - first);
-    snprintf(line, size, "SD %-26.26s %7lu B", entry ? entry->name : "?",
-             (unsigned long)(entry ? entry->size : 0));
-}
-
 static machine_menu_result_t choose_tape(void) {
-    if (!sd_file_browser_scan(TAPE_DIR, TAPE_EXT))
-        menu_set_subtitle(sd_card_last_error());
-    int first = mz800_tape_inserted() ? 1 : 0;
-    int count = sd_file_browser_count();
-    if (count + first == 0) {
-        menu_message("Žádná kazeta v " TAPE_DIR ":", sd_card_last_error());
-        sd_file_browser_release();
-        return MACHINE_MENU_STAY;
+    static const char *const eject[] = { "-- vyjmout kazetu" };
+    const sd_pick_t pick = {
+        .title = "Výběr kazety", .unit = "MZF", .dir = TAPE_DIR, .ext = TAPE_EXT,
+        .fixed = eject, .fixed_count = mz800_tape_inserted() ? 1 : 0,
+        .current = mz800_tape_path(),
+        .error_title = "Kazetu nelze vybrat:", .empty_title = "Žádná kazeta:",
+    };
+    char path[SD_FILE_PATH_MAX];
+    int picked = sd_pick_file(&pick, path, sizeof path);
+    if (picked == SD_PICK_FIXED(0)) {
+        mz800_tape_eject();
+    } else if (picked == SD_PICK_FILE) {
+        const char *error = mz800_tape_insert(path);
+        if (!error) return MACHINE_MENU_RESUME;
+        menu_message("Kazetu nelze vložit:", error);
     }
-    int current = 0;
-    for (int i = 0; i < count; ++i) {
-        const sd_file_entry_t *entry = sd_file_browser_get(i);
-        if (entry && !sd_name_compare(entry->path, mz800_tape_path())) {
-            current = i + first;
-            break;
-        }
-    }
-    int selected = menu_select_list("Výběr kazety", "MZF", count + first, current,
-                                    tape_row, &first, MENU_FLAG_CANCEL);
-    machine_menu_result_t result = MACHINE_MENU_STAY;
-    if (selected >= 0) {
-        const sd_file_entry_t *entry =
-            selected >= first ? sd_file_browser_get(selected - first) : NULL;
-        if (entry && !sd_file_entry_usable(entry)) {
-            menu_message("Kazetu nelze vybrat:", sd_file_entry_error(entry));
-        } else if (!entry) {
-            mz800_tape_eject();
-        } else {
-            const char *error = mz800_tape_insert(entry->path);
-            if (error) menu_message("Kazetu nelze vložit:", error);
-            else result = MACHINE_MENU_RESUME;
-        }
-    }
-    sd_file_browser_release();
-    return result;
+    return MACHINE_MENU_STAY;
 }
 
 // --- runtime menu -----------------------------------------------------

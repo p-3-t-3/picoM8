@@ -58,8 +58,12 @@ naposledy vybraný stroj zůstává předvolený.
   webového emulátoru `pmd85`;
 - sdílená SD vrstva (`src/platform/sd_files.*`) pro `/ondra/roms`,
   `/ondra/bins`, `/ondra/tapes`, `/pmd85/roms`, `/pmd85/modules` a
-  `/pmd85/tapes`, `/sordm5/roms`, `/sordm5/carts`, `/msx1/roms` a `/msx1/carts`, včetně cache obrazů ve
-  flash (EPROM Ondry, MegaROM MSX1);
+  `/pmd85/tapes`, `/sordm5/roms`, `/sordm5/carts`, `/msx1/roms` a `/msx1/carts`,
+  `/sapi1/...` a `/mz800/tapes`, včetně cache obrazů ve flash (EPROM
+  Ondry, MegaROM MSX1); jeden výběr souborů pro všechna menu
+  (`src/platform/sd_pick.*`: pevné řádky, řádky `SD` s velikostí, `!` u
+  nepoužitelných souborů, chyba v podnadpisu) a výběr ROM/cartridge při
+  startu (`boot_media`);
 - hostitelský běh `tools/host`, který projde celou cestou stroj → CPU →
   snapshot → framebuffer i překlad HID reportu do matice.
 

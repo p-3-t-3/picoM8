@@ -1,5 +1,6 @@
 #include "boot_media.h"
 #include "menu.h"
+#include "sd_pick.h"
 #include "settings.h"
 
 #include <stdio.h>
@@ -15,8 +16,7 @@ static void media_row(int index, char *line, size_t size, void *context) {
         return;
     }
     const sd_file_entry_t *e = m->entry(index - (m->builtin_label != NULL));
-    snprintf(line, size, "SD%c %-26.26s %7lu B", usable(m, e) ? ' ' : '!',
-             e ? e->name : "?", (unsigned long)(e ? e->size : 0));
+    sd_pick_row(line, size, e, usable(m, e));
 }
 
 static int failed(const boot_media_t *m, const char *error, int startup) {

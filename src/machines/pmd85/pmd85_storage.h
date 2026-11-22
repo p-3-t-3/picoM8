@@ -33,12 +33,9 @@ const char *pmd85_storage_last_error(void);
 const char *pmd85_storage_name(pmd85_media_t media);
 const char *pmd85_storage_path(pmd85_media_t media);
 
-// Seznam souborů pro menu. Po výběru se má uvolnit, na haldě PMD 85
-// by jinak zbytečně ležely ~4,7 kB.
-int pmd85_storage_scan(pmd85_media_t media);    // 0 = chyba v last_error
-int pmd85_storage_count(pmd85_media_t media);
-const sd_file_entry_t *pmd85_storage_entry(pmd85_media_t media, int index);
-void pmd85_storage_release(pmd85_media_t media);
+// SD folder and extensions of one medium, for the shared file picker.
+const char *pmd85_storage_dir(pmd85_media_t media);
+const char *pmd85_storage_ext(pmd85_media_t media);
 
 // Core 1 while the CPU is paused. Empty monitor path selects the built-in
 // 85-1 ROM only; empty module/tape paths eject them. A failed monitor read

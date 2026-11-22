@@ -9,6 +9,7 @@
 #include "ondra_snapshot.h"
 #include "../../platform/fb_draw.h"
 #include "../../platform/menu.h"
+#include "../../platform/sd_pick.h"
 #include "../../platform/sd_files.h"
 #include "../../platform/settings.h"
 #include "../../platform/vga.h"
@@ -112,24 +113,6 @@ const char *ondra_tape_state_label(ondra_tape_state_t state) {
     }
 }
 
-static void bin_row(int index, char *line, size_t line_size, void *ctx) {
-    (void)ctx;
-    snprintf(line, line_size, "%-28.28s %5lu B", ondra_bin_file_name(index),
-             (unsigned long)ondra_bin_file_size(index));
-}
-
-// Když kazeta běží, první řádek seznamu ji zastaví.
-static void tape_row(int index, char *line, size_t line_size, void *ctx) {
-    int has_stop = *(const int *)ctx;
-    if (has_stop && index == 0) {
-        snprintf(line, line_size, "-- zastavit kazetu");
-        return;
-    }
-    index -= has_stop;
-    snprintf(line, line_size, "%-28.28s %5lu B", ondra_tape_file_name(index),
-             (unsigned long)ondra_tape_file_size(index));
-}
-
 // ---------------------------------------------------------------------
 // Runtime menu
 // ---------------------------------------------------------------------
@@ -221,90 +204,44 @@ static machine_menu_result_t choose_rom(void) {
 }
 
 static machine_menu_result_t choose_bin(void) {
-    ondra_bin_files_init();
-    if (ondra_bin_file_count() <= 0) {
-        menu_message("Žádný BIN soubor:", ondra_bin_file_last_error());
-        ondra_bin_files_release();
-        return MACHINE_MENU_STAY;
-    }
-
-    int current = 0;
-    for (int i = 0; i < ondra_bin_file_count() && pending_bin_path[0]; ++i) {
-        if (sd_name_compare(ondra_bin_file_path(i), pending_bin_path) == 0) {
-            current = i;
-            break;
-        }
-    }
-
-    int selected = menu_select_list("Výběr BIN souboru", "BIN",
-                                    ondra_bin_file_count(),
-                                    current,
-                                    bin_row, NULL, MENU_FLAG_CANCEL);
-    if (selected >= 0) {
-        const sd_file_entry_t *entry = sd_file_browser_get(selected);
-        if (!sd_file_entry_usable(entry)) {
-            menu_message("BIN nelze vybrat:", sd_file_entry_error(entry));
-            ondra_bin_files_release();
-            return MACHINE_MENU_STAY;
-        }
+    const sd_pick_t pick = {
+        .title = "Výběr BIN souboru", .unit = "BIN", .dir = "/ondra/bins", .ext = "bin",
+        .current = pending_bin_path,
+        .error_title = "BIN nelze vybrat:", .empty_title = "Žádný BIN soubor:",
+    };
+    char path[SD_FILE_PATH_MAX];
+    if (sd_pick_file(&pick, path, sizeof path) == SD_PICK_FILE) {
         pending_bin_dirty = 1;
         pending_bin_cleared = 0;
-        copy_name(pending_bin_name, sizeof pending_bin_name,
-                  ondra_bin_file_name(selected));
-        copy_name(pending_bin_path, sizeof pending_bin_path,
-                  ondra_bin_file_path(selected));
+        copy_name(pending_bin_name, sizeof pending_bin_name, sd_base_name(path));
+        copy_name(pending_bin_path, sizeof pending_bin_path, path);
     }
-    ondra_bin_files_release();
     return MACHINE_MENU_STAY;
 }
 
+// While a tape runs, the first row stops it.
 static machine_menu_result_t choose_tape(void) {
-    ondra_tape_files_init();
-    int count = ondra_tape_file_count();
+    static const char *const stop[] = { "-- zastavit kazetu" };
     int has_stop = ondra_tape_file_state() != ONDRA_TAPE_STOPPED;
-    if (count <= 0 && !has_stop) {
-        menu_message("Žádný TAP soubor:", ondra_tape_file_last_error());
-        ondra_tape_files_release();
-        return MACHINE_MENU_STAY;
-    }
-
-    int current = 0;
-    for (int i = 0; i < count && selected_tape_path[0]; ++i) {
-        if (sd_name_compare(ondra_tape_file_path(i), selected_tape_path) == 0) {
-            current = i;
-            break;
-        }
-    }
-    int selected = menu_select_list("Výběr TAP kazety", "TAP",
-                                    count + has_stop, current + has_stop,
-                                    tape_row, &has_stop, MENU_FLAG_CANCEL);
-    if (selected == MENU_NONE) {
-        ondra_tape_files_release();
-        return MACHINE_MENU_STAY;
-    }
-    if (has_stop && selected == 0) {
+    const sd_pick_t pick = {
+        .title = "Výběr TAP kazety", .unit = "TAP", .dir = "/ondra/tapes", .ext = "tap",
+        .fixed = stop, .fixed_count = has_stop, .current = selected_tape_path,
+        .default_row = has_stop,
+        .error_title = "TAP nelze vybrat:", .empty_title = "Žádný TAP soubor:",
+    };
+    char path[SD_FILE_PATH_MAX];
+    int picked = sd_pick_file(&pick, path, sizeof path);
+    if (picked == SD_PICK_FIXED(0)) {
         ondra_tape_file_stop();
-        ondra_tape_files_release();
         return MACHINE_MENU_RESUME;
     }
-
-    selected -= has_stop;
-    if (!ondra_tape_file_validate(selected)) {
-        menu_message("TAP nelze načíst:", ondra_tape_file_last_error());
-        ondra_tape_files_release();
-        return MACHINE_MENU_STAY;
-    }
-    if (!ondra_tape_file_play(selected)) {
+    if (picked != SD_PICK_FILE) return MACHINE_MENU_STAY;
+    if (!ondra_tape_file_play(path)) {
         menu_message("TAP nelze přehrát:", ondra_tape_file_last_error());
-        ondra_tape_files_release();
         return MACHINE_MENU_STAY;
     }
-
-    copy_name(selected_tape_name, sizeof selected_tape_name,
-              ondra_tape_file_name(selected));
-    copy_name(selected_tape_path, sizeof selected_tape_path,
-              ondra_tape_file_path(selected));
-    ondra_tape_files_release();
+    copy_name(selected_tape_name, sizeof selected_tape_name, sd_base_name(path));
+    copy_name(selected_tape_path, sizeof selected_tape_path, path);
     return MACHINE_MENU_RESUME;
 }
 
@@ -344,39 +281,31 @@ static machine_menu_result_t apply_changes(void) {
     return MACHINE_MENU_RESUME;
 }
 
-static void snapshot_row(int index, char *line, size_t size, void *ctx) {
-    (void)ctx;
-    const sd_file_entry_t *entry = index ? sd_file_browser_get(index - 1) : NULL;
-    snprintf(line, size, "%s", index ? (entry ? entry->name : "") : "Uložit snapshot");
-}
-
 static machine_menu_result_t snapshot_menu(void) {
-    int selected = 0;
+    static const char *const save[] = { "Uložit snapshot" };
+    char last[SD_FILE_PATH_MAX] = "";       // row to highlight next time
+    char path[SD_FILE_PATH_MAX];
     for (;;) {
         // An empty/missing folder still offers Save; saving creates it.
-        sd_file_browser_scan(ONDRA_SNAPSHOT_DIR, "esnap");
-        int choice = menu_select_list("Snapshot - Ondra", "Stav", sd_file_browser_count() + 1,
-                                      selected, snapshot_row, NULL, MENU_FLAG_CANCEL);
-        if (choice < 0) { sd_file_browser_release(); return MACHINE_MENU_STAY; }
-        selected = choice;
-        if (!choice) {
-            sd_file_browser_release();
-            char saved_path[SD_FILE_PATH_MAX];
+        const sd_pick_t pick = {
+            .title = "Snapshot - Ondra", .unit = "Stav", .dir = ONDRA_SNAPSHOT_DIR,
+            .ext = "esnap", .fixed = save, .fixed_count = 1, .current = last,
+            .error_title = "Snapshot nelze vybrat:",
+        };
+        int picked = sd_pick_file(&pick, path, sizeof path);
+        if (picked == SD_PICK_CANCEL) return MACHINE_MENU_STAY;
+        if (picked == SD_PICK_NONE) continue;
+        if (picked == SD_PICK_FIXED(0)) {
             menu_notice("Ukládám snapshot:", ONDRA_SNAPSHOT_DIR);
-            if (!ondra_snapshot_save_new(saved_path, sizeof saved_path))
+            if (!ondra_snapshot_save_new(path, sizeof path)) {
                 menu_message("Snapshot nelze uložit:", ondra_snapshot_error());
-            else menu_message("Snapshot uložen:", sd_base_name(saved_path));
+            } else {
+                copy_name(last, sizeof last, path);
+                menu_message("Snapshot uložen:", sd_base_name(path));
+            }
             continue; // Refresh the saved-file list, including the new snapshot.
         }
-        const sd_file_entry_t *entry = sd_file_browser_get(choice - 1);
-        if (!sd_file_entry_usable(entry)) {
-            menu_message("Snapshot nelze vybrat:", sd_file_entry_error(entry));
-            sd_file_browser_release();
-            continue;
-        }
-        char path[SD_FILE_PATH_MAX];
-        copy_name(path, sizeof path, entry->path);
-        sd_file_browser_release();
+        copy_name(last, sizeof last, path);
         menu_notice("Načítám snapshot:", sd_base_name(path));
         if (!ondra_snapshot_load(path)) {
             menu_message("Snapshot nelze načíst:", ondra_snapshot_error());

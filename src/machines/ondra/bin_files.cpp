@@ -143,30 +143,6 @@ static void apply_bin(const bin_info_t *info, const uint8_t *data, const uint8_t
     if (info->has_start) ondra_jump(info->start);
 }
 
-void ondra_bin_files_init(void) {
-    if (sd_file_browser_scan("/ondra/bins", "bin")) last_error[0] = '\0';
-    else set_error(sd_card_last_error());
-}
-
-int ondra_bin_file_count(void) { return sd_file_browser_count(); }
-
-const char *ondra_bin_file_name(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    return entry ? entry->name : "";
-}
-
-const char *ondra_bin_file_path(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    return entry ? entry->path : "";
-}
-
-uint32_t ondra_bin_file_size(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    return entry ? entry->size : 0;
-}
-
-void ondra_bin_files_release(void) { sd_file_browser_release(); }
-
 int ondra_bin_file_load(const char *path) {
     last_started = 0;
     last_start = 0;

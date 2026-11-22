@@ -16,14 +16,8 @@ typedef enum {
     ONDRA_TAPE_RECORDING
 } ondra_tape_state_t;
 
-void ondra_tape_files_init(void);
-void ondra_tape_files_release(void);
-int ondra_tape_file_count(void);
-const char *ondra_tape_file_name(int index);
-const char *ondra_tape_file_path(int index);
-uint32_t ondra_tape_file_size(int index);
-int ondra_tape_file_validate(int index);
-int ondra_tape_file_play(int index);
+// Checks the TAP file and starts it (the menu lists files via sd_pick).
+int ondra_tape_file_play(const char *path);
 void ondra_tape_file_stop(void);
 int ondra_tape_file_is_playing(void);
 ondra_tape_state_t ondra_tape_file_state(void);

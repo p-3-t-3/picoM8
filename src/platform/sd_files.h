@@ -37,8 +37,11 @@ extern "C" {
 int sd_card_init(void);
 const char *sd_card_last_error(void);
 
+// `name` points into `path` (its base name), so a list entry holds each
+// name once: 92 instead of 152 bytes on RP2040. For an unusable entry
+// `path` holds the marked name ("! ...") and must not be opened.
 typedef struct {
-    char name[SD_FILE_NAME_MAX];
+    const char *name;
     char path[SD_FILE_PATH_MAX];
     uint32_t size;
     uint8_t flags;

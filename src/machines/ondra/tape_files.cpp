@@ -467,22 +467,16 @@ __attribute__((noinline)) static int play_start_next_wave_phase(void) {
     return 1;
 }
 
-int ondra_tape_file_play(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    if (!entry) {
-        set_error("Neplatny TAP index");
-        play_state = ONDRA_TAPE_ERROR;
-        return 0;
-    }
-    if (!sd_file_entry_usable(entry)) {
-        set_error(sd_file_entry_error(entry));
+int ondra_tape_file_play(const char *path) {
+    if (!path || !path[0]) {
+        set_error("Neplatny TAP soubor");
         play_state = ONDRA_TAPE_ERROR;
         return 0;
     }
 
     ondra_tape_file_stop();
 
-    File file = SD.open(entry->path, FILE_READ);
+    File file = SD.open(path, FILE_READ);
     if (!file) {
         set_error("TAP nelze otevrit");
         play_state = ONDRA_TAPE_ERROR;
@@ -497,14 +491,14 @@ int ondra_tape_file_play(int index) {
         return 0;
     }
 
-    play_file = SD.open(entry->path, FILE_READ);
+    play_file = SD.open(path, FILE_READ);
     if (!play_file) {
         set_error("TAP nelze otevrit");
         play_state = ONDRA_TAPE_ERROR;
         return 0;
     }
 
-    sd_copy_name(play_name, sizeof play_name, entry->name);
+    sd_copy_name(play_name, sizeof play_name, sd_base_name(path));
     play_file_open = 1;
     play_active = 1;
     play_pos = 0;
@@ -569,60 +563,6 @@ void PICOM8_Z80_FUNC(ondra_tape_advance)(uint32_t tstates) {
         tstates -= play_wave_remaining;
         play_wave_remaining = 0;
     }
-}
-
-void ondra_tape_files_init(void) {
-    if (sd_file_browser_scan("/ondra/tapes", "tap")) last_error[0] = '\0';
-    else set_error(sd_card_last_error());
-}
-
-void ondra_tape_files_release(void) { sd_file_browser_release(); }
-
-int ondra_tape_file_count(void) { return sd_file_browser_count(); }
-
-const char *ondra_tape_file_name(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    return entry ? entry->name : "";
-}
-
-const char *ondra_tape_file_path(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    return entry ? entry->path : "";
-}
-
-uint32_t ondra_tape_file_size(int index) {
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    return entry ? entry->size : 0;
-}
-
-int ondra_tape_file_validate(int index) {
-    last_blocks = 0;
-    last_data_bytes = 0;
-    const sd_file_entry_t *entry = sd_file_browser_get(index);
-    if (!entry) {
-        set_error("Neplatny TAP index");
-        return 0;
-    }
-    if (!sd_file_entry_usable(entry)) {
-        set_error(sd_file_entry_error(entry));
-        return 0;
-    }
-
-    File file = SD.open(entry->path, FILE_READ);
-    if (!file) {
-        set_error("TAP nelze otevrit");
-        return 0;
-    }
-
-    tape_info_t info;
-    int ok = validate_tap(file, &info);
-    file.close();
-
-    if (!ok) return 0;
-    last_blocks = info.blocks;
-    last_data_bytes = info.data_bytes;
-    last_error[0] = '\0';
-    return 1;
 }
 
 int ondra_tape_file_last_blocks(void) { return last_blocks; }

@@ -1,5 +1,6 @@
 #include "sapi1.h"
 #include "../../platform/menu.h"
+#include "../../platform/sd_pick.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -60,36 +61,27 @@ static const char *rom_name(unsigned index) {
     return ref->source == SAPI1_ROM_SD ? sd_base_name(ref->path) : rom_names[ref->source];
 }
 
-static void rom_row(int index, char *line, size_t size, void *ctx) {
-    (void)ctx;
-    if (index < SAPI1_ROM_SD) snprintf(line, size, "%s", rom_names[index]);
-    else {
-        const sd_file_entry_t *entry = sd_file_browser_get(index - SAPI1_ROM_SD);
-        snprintf(line, size, "SD %s", entry ? entry->name : "?");
-    }
-}
-
 static void choose_rom(unsigned bank) {
-    sd_file_browser_scan("/sapi1/roms", "rom,bin");
-    int selected = menu_select_list("SAPI-1 obraz ROM", "ROM", SAPI1_ROM_SD + sd_file_browser_count(),
-        sapi1->pending.rom[bank].source == SAPI1_ROM_SD ? 0 : sapi1->pending.rom[bank].source,
-        rom_row, NULL, MENU_FLAG_CANCEL);
-    if (selected >= 0) {
-        sapi1_rom_ref_t ref;
-        memset(&ref, 0, sizeof ref);
-        if (selected < SAPI1_ROM_SD) ref.source = (uint8_t)selected;
-        else {
-            const sd_file_entry_t *entry = sd_file_browser_get(selected - SAPI1_ROM_SD);
-            if (!sd_file_entry_usable(entry)) {
-                menu_message("ROM nelze vybrat:", sd_file_entry_error(entry));
-                sd_file_browser_release(); return;
-            }
-            ref.source = SAPI1_ROM_SD;
-            sd_copy_name(ref.path, sizeof ref.path, entry->path);
-        }
-        sapi1->pending.rom[bank] = ref;
+    const sapi1_rom_ref_t *pending = &sapi1->pending.rom[bank];
+    const sd_pick_t pick = {
+        .title = "SAPI-1 obraz ROM", .unit = "ROM", .dir = "/sapi1/roms", .ext = "rom,bin",
+        .fixed = rom_names, .fixed_count = SAPI1_ROM_SD,
+        .current = pending->source == SAPI1_ROM_SD ? pending->path : NULL,
+        .default_row = pending->source == SAPI1_ROM_SD ? 0 : pending->source,
+        .error_title = "ROM nelze vybrat:",
+    };
+    char path[SD_FILE_PATH_MAX];
+    int picked = sd_pick_file(&pick, path, sizeof path);
+    if (picked < SD_PICK_FILE) return;
+    sapi1_rom_ref_t ref;
+    memset(&ref, 0, sizeof ref);
+    if (picked == SD_PICK_FILE) {
+        ref.source = SAPI1_ROM_SD;
+        sd_copy_name(ref.path, sizeof ref.path, path);
+    } else {
+        ref.source = (uint8_t)(picked - SD_PICK_FIXED(0));
     }
-    sd_file_browser_release();
+    sapi1->pending.rom[bank] = ref;
 }
 
 static void slots_row(int index, char *line, size_t size, void *ctx) {
@@ -206,24 +198,18 @@ static void choose_slots(void) {
     }
 }
 
-static void tape_row(int index, char *line, size_t size, void *ctx) {
-    (void)ctx;
-    const sd_file_entry_t *entry = index ? sd_file_browser_get(index - 1) : NULL;
-    snprintf(line, size, "%s", index ? (entry ? entry->name : "?") : "-- vyjmout kazetu");
-}
-
 static void choose_tape(void) {
-    sd_file_browser_scan("/sapi1/tapes", "s1t");
-    int selected = menu_select_list("SAPI-1 kazeta", "S1T", 1 + sd_file_browser_count(),
-                                    0, tape_row, NULL, MENU_FLAG_CANCEL);
-    if (selected >= 0) {
-        const sd_file_entry_t *entry = selected ? sd_file_browser_get(selected - 1) : NULL;
-        if (selected && !sd_file_entry_usable(entry))
-            menu_message("Kazetu nelze vybrat:", sd_file_entry_error(entry));
-        else if (!sapi1_storage_mount(entry ? entry->path : ""))
-            menu_message("Kazetu nelze vložit:", sapi1_storage_error());
-    }
-    sd_file_browser_release();
+    static const char *const eject[] = { "-- vyjmout kazetu" };
+    const sd_pick_t pick = {
+        .title = "SAPI-1 kazeta", .unit = "S1T", .dir = "/sapi1/tapes", .ext = "s1t",
+        .fixed = eject, .fixed_count = 1,
+        .error_title = "Kazetu nelze vybrat:",
+    };
+    char path[SD_FILE_PATH_MAX];
+    int picked = sd_pick_file(&pick, path, sizeof path);
+    if (picked < SD_PICK_FILE) return;
+    if (!sapi1_storage_mount(path))       // "" ejects
+        menu_message("Kazetu nelze vložit:", sapi1_storage_error());
 }
 
 static void open_menu(void) { sapi1->pending = sapi1->config; }

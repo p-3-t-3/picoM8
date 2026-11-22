@@ -143,10 +143,15 @@ int sd_read_exact(File &file, uint8_t *dst, size_t len) {
     return 1;
 }
 
+// The shown name, derived from the path: entries move while sorting, so
+// their `name` pointers are set only afterwards.
+static const char *entry_name(const sd_file_entry_t *e) {
+    return e->flags ? e->path : sd_base_name(e->path);
+}
+
 static int compare_entry(const void *ap, const void *bp) {
-    const sd_file_entry_t *a = (const sd_file_entry_t *)ap;
-    const sd_file_entry_t *b = (const sd_file_entry_t *)bp;
-    return sd_name_compare(a->name, b->name);
+    return sd_name_compare(entry_name((const sd_file_entry_t *)ap),
+                           entry_name((const sd_file_entry_t *)bp));
 }
 
 int sd_file_list_scan(sd_file_list_t *list) {
@@ -208,23 +213,22 @@ int sd_file_list_scan(sd_file_list_t *list) {
             sd_file_entry_t *entry = &list->entries[list->count++];
             memset(entry, 0, sizeof *entry);
             const char *base = sd_base_name(name);
-            if (strlen(base) >= sizeof entry->name)
+            if (strlen(base) >= SD_FILE_NAME_MAX)
                 entry->flags |= SD_FILE_ENTRY_NAME_TOO_LONG;
             size_t path_len = name[0] == '/'
                             ? strlen(name)
                             : strlen(list->dir) + 1u + strlen(name);
             if (path_len >= sizeof entry->path)
                 entry->flags |= SD_FILE_ENTRY_PATH_TOO_LONG;
-            sd_copy_name(entry->name, sizeof entry->name, base);
-            sd_join_path(entry->path, sizeof entry->path, list->dir, name);
-            entry->size = file.size();
-            if (entry->flags && sizeof entry->name > 3) {
-                memmove(entry->name + 2, entry->name,
-                        sizeof entry->name - 3);
-                entry->name[0] = '!';
-                entry->name[1] = ' ';
-                entry->name[sizeof entry->name - 1] = '\0';
+            if (entry->flags) {
+                // Unusable: keep only the marked name for the menus.
+                char shown[SD_FILE_NAME_MAX];
+                snprintf(shown, sizeof shown, "! %s", base);
+                sd_copy_name(entry->path, sizeof entry->path, shown);
+            } else {
+                sd_join_path(entry->path, sizeof entry->path, list->dir, name);
             }
+            entry->size = file.size();
         }
 
         file.close();
@@ -235,6 +239,8 @@ int sd_file_list_scan(sd_file_list_t *list) {
     if (list->count > 1)
         qsort(list->entries, (size_t)list->count, sizeof list->entries[0],
               compare_entry);
+    for (int i = 0; i < list->count; ++i)
+        list->entries[i].name = entry_name(&list->entries[i]);
     last_error[0] = '\0';
     return 1;
 }

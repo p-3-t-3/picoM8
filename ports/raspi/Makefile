@@ -61,7 +61,7 @@ PICOM8_C := \
 	machines/mz800/mz800_bus.c machines/mz800/mz800_keyboard.c \
 	machines/mz800/mz800_machine.c machines/mz800/mz800_menu.c machines/mz800/mz800_video.c \
 	machines/mz800/rom_mz800_cg.c machines/mz800/rom_mz800_ipl.c machines/mz800/rom_mz800_monitor.c \
-	platform/fb_draw.c platform/tape_overlay.c platform/menu.c platform/boot_media.c platform/usb_keyboard_input.c
+	platform/fb_draw.c platform/tape_overlay.c platform/menu.c platform/boot_media.c platform/sd_pick.c platform/usb_keyboard_input.c
 
 PICOM8_CPP := \
 	machines/ondra/bin_files.cpp machines/ondra/builtin_roms.cpp machines/ondra/ondra_snapshot.cpp \

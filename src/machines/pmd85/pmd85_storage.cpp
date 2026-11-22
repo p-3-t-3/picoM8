@@ -137,26 +137,12 @@ const char *pmd85_storage_name(pmd85_media_t media) {
     }
 }
 
-int pmd85_storage_scan(pmd85_media_t media) {
-    if (!valid_media(media)) return 0;
-    if (!sd_file_browser_scan(media_dir[media], media_ext[media])) {
-        set_error(sd_card_last_error());
-        return 0;
-    }
-    return 1;
+const char *pmd85_storage_dir(pmd85_media_t media) {
+    return valid_media(media) ? media_dir[media] : "";
 }
 
-int pmd85_storage_count(pmd85_media_t media) {
-    return valid_media(media) ? sd_file_browser_count() : 0;
-}
-
-const sd_file_entry_t *pmd85_storage_entry(pmd85_media_t media, int index) {
-    return valid_media(media) ? sd_file_browser_get(index)
-                              : NULL;
-}
-
-void pmd85_storage_release(pmd85_media_t media) {
-    if (valid_media(media)) sd_file_browser_release();
+const char *pmd85_storage_ext(pmd85_media_t media) {
+    return valid_media(media) ? media_ext[media] : "";
 }
 
 int pmd85_storage_load(pmd85_media_t media, const char *path) {

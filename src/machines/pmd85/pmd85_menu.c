@@ -6,6 +6,7 @@
 #include "pmd85_storage.h"
 #include "pmd85_tape.h"
 #include "../../platform/menu.h"
+#include "../../platform/sd_pick.h"
 #include "../../platform/settings.h"
 
 #include <stdio.h>
@@ -80,71 +81,18 @@ static int pending_changed(pmd85_media_t media) {
 // ---------------------------------------------------------------------
 // Výběr souboru
 // ---------------------------------------------------------------------
-typedef struct {
-    pmd85_media_t media;
-    const char *first;              // řádek 0 bez souboru, NULL = není
-} media_view_t;
-
-static void media_row(int index, char *line, size_t line_size, void *ctx) {
-    const media_view_t *view = (const media_view_t *)ctx;
-    if (view->first) {
-        if (index == 0) {
-            snprintf(line, line_size, "%s", view->first);
-            return;
-        }
-        --index;
-    }
-    const sd_file_entry_t *entry = pmd85_storage_entry(view->media, index);
-    snprintf(line, line_size, "SD %-26.26s %7lu B",
-             entry ? entry->name : "?",
-             (unsigned long)(entry ? entry->size : 0));
-}
-
-// Seznam souborů s volitelným prvním řádkem bez souboru. Vrátí 0 po Esc,
-// jinak 1 a vybranou cestu v path (prázdná = první řádek).
+// File list with an optional first row without a file. Returns 0 after Esc
+// or an unusable file, otherwise 1 and the path ("" = the first row).
 static int pick_media(pmd85_media_t media, const char *title,
                       const char *unit, const char *first,
                       const char *current, char *path, size_t path_size) {
-    // Bez karty nebo adresáře zůstane v seznamu aspoň první řádek a důvod
-    // se ukáže v podnadpisu.
-    if (!pmd85_storage_scan(media))
-        menu_set_subtitle(pmd85_storage_last_error());
-
-    int offset = first ? 1 : 0;
-    int count = pmd85_storage_count(media);
-    if (count + offset == 0) {
-        menu_message("Žádný soubor:", pmd85_storage_last_error());
-        pmd85_storage_release(media);
-        return 0;
-    }
-
-    int selected_row = 0;
-    for (int i = 0; i < count && current && current[0]; ++i) {
-        const sd_file_entry_t *entry = pmd85_storage_entry(media, i);
-        if (entry && sd_name_compare(entry->path, current) == 0) {
-            selected_row = i + offset;
-            break;
-        }
-    }
-
-    media_view_t view = { media, first };
-    int selected = menu_select_list(title, unit, count + offset, selected_row,
-                                    media_row, &view, MENU_FLAG_CANCEL);
-    int picked = selected >= 0;
-    if (picked) {
-        const sd_file_entry_t *entry =
-            pmd85_storage_entry(media, selected - offset);
-        if (entry && !sd_file_entry_usable(entry)) {
-            menu_message("Soubor nelze vybrat:",
-                         sd_file_entry_error(entry));
-            pmd85_storage_release(media);
-            return 0;
-        }
-        copy_text(path, path_size, (selected < offset || !entry)
-                                   ? "" : entry->path);
-    }
-    pmd85_storage_release(media);
-    return picked;
+    const sd_pick_t pick = {
+        .title = title, .unit = unit,
+        .dir = pmd85_storage_dir(media), .ext = pmd85_storage_ext(media),
+        .fixed = &first, .fixed_count = first ? 1 : 0, .current = current,
+    };
+    int picked = sd_pick_file(&pick, path, path_size);
+    return picked == SD_PICK_FILE || picked == SD_PICK_FIXED(0);
 }
 
 static void choose_media(pmd85_media_t media, const char *title,
