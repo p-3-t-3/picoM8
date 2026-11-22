@@ -1,7 +1,7 @@
 ; XGA 1024x768 progressive, VESA DMT 0x10, nominal 65 MHz / 60 Hz.
 ; All SMs run at the pixel clock. HS: 1024+24+136+160 = 1344 clocks.
 ; VS: 768+3+6+29 = 806 lines. Both sync signals are active low.
-; PIO0 holds HS (7), VS (14), and one RGB program (9 or 8): <= 30 slots.
+; PIO0 holds HS (7), VS (14), and one RGB program (9 or 8, wide 11): <= 32 slots.
 ; IRQ0 marks horizontal back porch; IRQ1 starts an active RGB line;
 ; IRQ2 marks vertical sync for flash-write resume. PIO1 remains available
 ; to USB. The framebuffer stays 320x256; DMA repeats rows using line_map.
@@ -76,4 +76,49 @@ blackleft:
 pixel:
     out pins, 8 [1]
     jmp x-- pixel
+.wrap
+
+; Wide scanout (640-pixel rows, 3 XGA pixels per pixel pair). At the XGA
+; pixel clock like the others: the first pixel of a pair lasts 2 clocks,
+; the second 1, so every edge falls on an XGA pixel boundary. C preloads
+; ISR as above and Y = pairs - 1; only the fine delay (instruction 5) is
+; patched. The last pair leaves through the exit path, its second pixel
+; lasting one clock longer (the right border margin). RGB222 data is
+; packed 5 pixels per word with autopull at 30 bits, so there is no
+; padding OUT. With hsync and vsync it fills all 32 PIO slots.
+.program rgbw
+    mov pins, null
+    wait 1 irq 1
+    mov x, isr
+blackleft:
+    mov pins, null [18]
+    jmp x-- blackleft
+    mov x, y
+.wrap_target
+first:
+    out pins, 6
+    jmp x-- second
+    out pins, 6
+    jmp 0
+second:
+    out pins, 6
+.wrap
+
+; RGB332: one byte per pixel, autopull at 32 bits.
+.program rgbw8
+    mov pins, null
+    wait 1 irq 1
+    mov x, isr
+blackleft:
+    mov pins, null [18]
+    jmp x-- blackleft
+    mov x, y
+.wrap_target
+first:
+    out pins, 8
+    jmp x-- second
+    out pins, 8
+    jmp 0
+second:
+    out pins, 8
 .wrap

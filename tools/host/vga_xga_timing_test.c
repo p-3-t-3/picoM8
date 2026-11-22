@@ -12,6 +12,7 @@ typedef struct {
     unsigned length, pc, delay, side_bits, pin;
     uint32_t x, y, osr, isr;
     int pixel, black;
+    unsigned wrap_target;
 } sm_t;
 
 // Only the instruction subset used by these programs is implemented. IRQ
@@ -73,29 +74,35 @@ static void tick(sm_t *sm, unsigned irq, unsigned *set, unsigned *clear) {
         break;
     default: assert(!"Unexpected PIO instruction");
     }
-    sm->pc = next == sm->length ? 0 : next;
+    sm->pc = next == sm->length ? sm->wrap_target : next;
     sm->delay = delay;
 }
 
-static void check_program(unsigned bits, unsigned width, unsigned scale) {
-    uint16_t pixels[9];
-    unsigned rgb_length = bits == 6 ? rgb_wrap + 1u : rgb8_wrap + 1u;
-    memcpy(pixels, bits == 6 ? rgb_program_instructions : rgb8_program_instructions,
-           rgb_length * sizeof *pixels);
-    pixels[5] |= vga_rgb_delay_fine(width, scale) << 8;
-    pixels[6] = (pixels[6] & ~0x1f00u) | ((scale - (bits == 6 ? 3 : 2)) << 8);
+// `wide` = the rgbw programs: pixel pairs of 2 + 1 clocks (`scale` unused).
+static void check_program_mode(unsigned bits, unsigned width, unsigned scale, int wide) {
+    uint16_t pixels[11];
+    const uint16_t *program = wide ? (bits == 6 ? rgbw_program_instructions : rgbw8_program_instructions)
+                                   : (bits == 6 ? rgb_program_instructions : rgb8_program_instructions);
+    unsigned rgb_length = wide ? (bits == 6 ? rgbw_wrap + 1u : rgbw8_wrap + 1u)
+                               : (bits == 6 ? rgb_wrap + 1u : rgb8_wrap + 1u);
+    memcpy(pixels, program, rgb_length * sizeof *pixels);
+    pixels[5] |= (wide ? vga_rgb_delay_fine_wide(width) : vga_rgb_delay_fine(width, scale)) << 8;
+    if (!wide) pixels[6] = (pixels[6] & ~0x1f00u) | ((scale - (bits == 6 ? 3 : 2)) << 8);
     assert(hsync_wrap + vsync_wrap + rgb_length + 2u <= 32u);
     sm_t hs = { .code = hsync_program_instructions, .length = hsync_wrap + 1,
                 .side_bits = 1, .pin = 1, .osr = VGA_H_ACTIVE + VGA_H_FRONT - 2 };
     sm_t vs = { .code = vsync_program_instructions, .length = vsync_wrap + 1,
                 .side_bits = 2, .pin = 1, .osr = VGA_V_ACTIVE - 1 };
-    sm_t rgb = { .code = pixels, .length = rgb_length, .y = width - 1,
-                 .isr = vga_rgb_delay_loops(width, scale) - 1 };
+    sm_t rgb = { .code = pixels, .length = rgb_length, .y = wide ? width / 2 - 1 : width - 1,
+                 .isr = (wide ? vga_rgb_delay_loops_wide(width)
+                              : vga_rgb_delay_loops(width, scale)) - 1,
+                 .wrap_target = wide ? (bits == 6 ? rgbw_wrap_target : rgbw8_wrap_target) : 0 };
+    const unsigned span = wide ? width * 3u / 2u : width * scale;   // XGA pixels
     unsigned irq = 0, h_fall = 0, v_fall = 0, last_h_fall = 0;
     unsigned vs_falls[3], vs_rises[3], n_falls = 0, n_rises = 0;
     unsigned active[2000], n_active = 0, n_rows = 0, row_pixels = 0;
     unsigned first_pixel = 0, last_pixel = 0;
-    unsigned margin = (VGA_H_ACTIVE - width * scale) / 2;
+    unsigned margin = (VGA_H_ACTIVE - span) / 2;
     unsigned duration = VGA_H_TOTAL * (VGA_V_TOTAL * 2u + 4u);
     for (unsigned t = 0; t < duration; ++t) {
         unsigned set = 0, clear = 0;
@@ -121,13 +128,17 @@ static void check_program(unsigned bits, unsigned width, unsigned scale) {
             if (!row_pixels) {
                 first_pixel = t;
                 assert(t % VGA_H_TOTAL == margin);
+            } else if (wide) {
+                // Pairs: the first pixel lasts 2 clocks, the second 1.
+                assert(t - last_pixel == (row_pixels & 1u ? 2u : 1u));
             } else assert(t - last_pixel == scale);
             last_pixel = t;
             ++row_pixels;
         }
         if (rgb.black && row_pixels) {
-            assert(row_pixels == width && t - first_pixel == width * scale);
-            assert(t % VGA_H_TOTAL == margin + width * scale);
+            // The last pixel of a wide line lasts one clock longer (exit path).
+            assert(row_pixels == width && t - first_pixel == span + (wide ? 1u : 0u));
+            assert(t % VGA_H_TOTAL == margin + span + (wide ? 1u : 0u));
             ++n_rows; row_pixels = 0;
         }
     }
@@ -144,8 +155,16 @@ static void check_program(unsigned bits, unsigned width, unsigned scale) {
     // active row precedes front porch; the first follows back porch.
     assert((vs_falls[0] - last_before) / VGA_H_TOTAL == VGA_V_FRONT + 1u);
     assert((first_after - vs_rises[0] + VGA_H_TOTAL - 1u) / VGA_H_TOTAL == VGA_V_BACK);
-    printf("PASS: RGB%u %ux: %u pixels/line, centered, 1024x768, H=%u clocks, V=%u lines, negative sync\n",
-           bits, scale, width, VGA_H_TOTAL, VGA_V_TOTAL);
+    if (wide)
+        printf("PASS: RGB%u wide: %u pixels/line in 2+1 XGA pixel pairs, centered, 1024x768\n",
+               bits, width);
+    else
+        printf("PASS: RGB%u %ux: %u pixels/line, centered, 1024x768, H=%u clocks, V=%u lines, negative sync\n",
+               bits, scale, width, VGA_H_TOTAL, VGA_V_TOTAL);
+}
+
+static void check_program(unsigned bits, unsigned width, unsigned scale) {
+    check_program_mode(bits, width, scale, 0);
 }
 
 int main(void) {
@@ -171,4 +190,8 @@ int main(void) {
     check_program(8, 336, 3);
     check_program(6, 272, 3);   // 256 crop with margins
     check_program(8, 272, 3);
+    // Wide scanout (MZ-800 640x200): 15 + 640 + 15 packed RGB222 pixels,
+    // 16 + 640 + 16 RGB332 pixels.
+    check_program_mode(6, 670, 0, 1);
+    check_program_mode(8, 672, 0, 1);
 }

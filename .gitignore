@@ -63,3 +63,4 @@ tools/host/mz800_test
 tools/host/.mz800-obj/
 tools/host/.mz800-test/
 tools/host/z80_zex_test
+tools/host/vga_wide_pack_test

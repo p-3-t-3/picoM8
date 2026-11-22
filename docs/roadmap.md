@@ -11,8 +11,10 @@ Následující seznam popisuje otevřená omezení a další vývoj.
   loading in all three modes (okamžité, zrychlený běh, vypnuto). Still to
   validate: speed at 3.547 MHz, keyboard, SN76489 and 8253 sound pitch, SW1
   switching, and the RGB222/RGB332 palettes.
-- Phase 2: a 640-pixel scanout for 640×200 (today squeezed to 320), then
-  the 32 kB VRAM expansion if RAM allows.
+- Phase 2: 640×200 has a real 640-pixel scanout on Pico (pixel pairs of
+  2 + 1 XGA pixels, lines rendered by the scanout interrupt); verified on
+  the RGB222 board with 80-column BASIC, RGB332 still to try. The 32 kB VRAM expansion stays out: the
+  webulator does not have it and it would not fit the Pico's heap.
 - Follow-up: joystick, ESNAP snapshots, tape recording.
 
 ## SAPI-1 hardware verification and follow-up

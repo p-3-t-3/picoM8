@@ -1058,12 +1058,13 @@ void mz800_bus_init(void) {
     mz800_bus_reset(1);
 }
 
-const uint8_t *mz800_vram(void) { return vram; }
+// Both are also read by the wide scanout interrupt: SRAM overlay.
+const uint8_t *FN(mz800_vram)(void) { return vram; }
 
-void mz800_gdg_view(mz800_gdg_view_t *view) {
+void FN(mz800_gdg_view)(mz800_gdg_view_t *view) {
     view->dmd = gdg.dmd;
     view->border = gdg.bcol;
-    memcpy(view->palette, gdg.palette, sizeof view->palette);
+    for (int i = 0; i < 4; ++i) view->palette[i] = gdg.palette[i];
     view->sof = gdg.sof;
     view->sw = gdg.sw;
     view->ssa = gdg.ssa;

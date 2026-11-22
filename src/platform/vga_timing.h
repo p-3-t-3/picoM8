@@ -36,4 +36,17 @@ static inline uint32_t vga_rgb_delay_fine(uint16_t width, uint8_t scale) {
     return (vga_rgb_prefix_cycles(width, scale) - 2u) % 20u;
 }
 
+// Wide scanout (640-pixel machines, rgbw programs): at the XGA pixel clock,
+// a pixel pair takes 3 clocks (2 + 1), so a line of `width` pixels is
+// width * 3 / 2 XGA pixels wide. Same IRQ handoff as the other programs.
+static inline uint32_t vga_rgb_prefix_cycles_wide(uint16_t width) {
+    return VGA_H_BACK + (VGA_H_ACTIVE - (uint32_t)width * 3u / 2u) / 2u - 4u;
+}
+static inline uint32_t vga_rgb_delay_loops_wide(uint16_t width) {
+    return (vga_rgb_prefix_cycles_wide(width) - 2u) / 20u;
+}
+static inline uint32_t vga_rgb_delay_fine_wide(uint16_t width) {
+    return (vga_rgb_prefix_cycles_wide(width) - 2u) % 20u;
+}
+
 #endif

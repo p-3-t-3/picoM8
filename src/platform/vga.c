@@ -34,9 +34,15 @@
 #if PICOM8_VGA_RGB_BITS == 8
 #define RGB_PROGRAM      rgb8_program
 #define RGB_CONFIG       rgb8_program_get_default_config
+#define RGBW_PROGRAM     rgbw8_program
+#define RGBW_CONFIG      rgbw8_program_get_default_config
+#define WIDE_PIXELS_PER_WORD 4u
 #else
 #define RGB_PROGRAM      rgb_program
 #define RGB_CONFIG       rgb_program_get_default_config
+#define RGBW_PROGRAM     rgbw_program
+#define RGBW_CONFIG      rgbw_program_get_default_config
+#define WIDE_PIXELS_PER_WORD 5u     // 6-bit pixels packed, autopull at 30
 #endif
 
 #define VGA_PIO        pio0
@@ -72,7 +78,8 @@
 
 // Framebuffer. Řádek zarovnaný na 4 B kvůli 32bit DMA čtení.
 static uint8_t fb[VGA_FB_H][VGA_FB_W] __attribute__((aligned(4)));
-static uint8_t black_line[VGA_FB_W] __attribute__((aligned(4)));
+// Black row for scanline gaps; as wide as the wide scanout.
+static uint8_t black_line[VGA_WIDE_W] __attribute__((aligned(4)));
 
 static PIO  pio   = VGA_PIO;
 static uint sm_hs = 0, sm_vs = 1, sm_rgb = 2;
@@ -84,6 +91,9 @@ static int  dma_ch = -1;            // framebuffer row
 // stays unchanged and only clocks out a wider line; its 30 slots are full.
 static int  dma_left = -1, dma_right = -1;
 #define VGA_MARGIN_WORDS 2u         // 8 source pixels per side
+// Wide margins: 16 pixels (RGB332) or 15 (RGB222, 5 per word) per side,
+// 22-24 XGA pixels like the 3x view's 24.
+#define VGA_WIDE_MARGIN_WORDS (WIDE_PIXELS_PER_WORD == 5u ? 3u : 4u)
 static uint16_t margin_words;       // 0 or VGA_MARGIN_WORDS for this window
 static volatile uint32_t border_word;   // four border pixels, read by DMA
 static uint8_t  border_color;       // machine border, black during menus
@@ -104,6 +114,12 @@ static int menu_view;
 static uint16_t saved_x, saved_y, saved_w = VGA_FB_W, saved_h = VGA_FB_H;
 static uint8_t  saved_scale = VGA_DEFAULT_SCALE;
 static int mapped_scanlines;
+
+// Wide scanout: the active line source, the one wished during menus, and
+// the two rows prepared ahead (slot = row parity).
+static vga_wide_line_fn wide_line, saved_wide_line;
+static const uint8_t *wide_buf[2];
+static int16_t wide_row[2] = { -1, -1 };
 #if PICOM8_ENABLE_SCANLINES
 static int scanlines_enabled;
 #endif
@@ -118,24 +134,96 @@ static int scanlines_active(void) {
 
 static inline const uint8_t *scanline_ptr(uint32_t y) {
     const uint16_t src_line = line_map[y];
-    return (src_line == SVGA_BLACK_ROW) ? black_line : &fb[src_line][win_x];
+    if (src_line == SVGA_BLACK_ROW) return black_line;
+    if (wide_line) {
+        const unsigned slot = src_line & 1u;
+        return wide_row[slot] == (int16_t)src_line ? wide_buf[slot] : black_line;
+    }
+    return &fb[src_line][win_x];
+}
+
+#if WIDE_PIXELS_PER_WORD == 5u
+#include "vga_wide_pack.h"
+#endif
+
+// A wide row rendered by the machine but not yet packed (RGB222), and the
+// half to pack next.
+static int16_t pending_row = -1;
+static uint8_t *pending_line;
+static uint8_t pending_half;
+
+static inline void __not_in_flash_func(publish_wide)(int16_t row, uint8_t *line) {
+    wide_buf[row & 1] = line;
+    wide_row[row & 1] = row;
+}
+
+// One step per scanline interrupt, so no interrupt outlasts a line (a late
+// line would keep colour on the pins into blanking and lose sync): render
+// the row that scanline y shows, then (RGB222) pack it in two halves in
+// the next two interrupts. Called 3 lines ahead: rows repeat on 3 lines,
+// so the buffer being rewritten held the row that finished a line earlier,
+// and the packed row is ready when its first line is loaded.
+static inline void __not_in_flash_func(prepare_wide)(uint32_t y) {
+#if WIDE_PIXELS_PER_WORD == 5u
+    if (pending_row >= 0) {
+        vga_pack_wide(pending_line, pending_half);
+        if (++pending_half == 2u) {
+            publish_wide(pending_row, pending_line);
+            pending_row = -1;
+        }
+        return;
+    }
+#endif
+    const uint16_t src_line = line_map[y];
+    if (src_line == SVGA_BLACK_ROW) return;
+    const unsigned slot = src_line & 1u;
+    if (wide_row[slot] == (int16_t)src_line) return;
+    wide_row[slot] = -1;
+    uint8_t *line = (uint8_t *)wide_line(src_line);
+#if WIDE_PIXELS_PER_WORD == 5u
+    pending_row = (int16_t)src_line;
+    pending_line = line;
+    pending_half = 0;
+#else
+    publish_wide((int16_t)src_line, line);
+#endif
+}
+
+// Outside the interrupt (scanout start): render and pack at once.
+static void prepare_wide_now(uint32_t y) {
+    const uint16_t src_line = line_map[y];
+    if (src_line == SVGA_BLACK_ROW) return;
+    uint8_t *line = (uint8_t *)wide_line(src_line);
+#if WIDE_PIXELS_PER_WORD == 5u
+    vga_pack_wide(line, 0);
+    vga_pack_wide(line, 1);
+#endif
+    publish_wide((int16_t)src_line, line);
 }
 
 // Pixels clocked out per line: the window plus the border margins.
 static uint16_t scan_width(void) {
+    if (wide_line)
+        return (uint16_t)(VGA_WIDE_W + 2u * WIDE_PIXELS_PER_WORD * margin_words);
     return (uint16_t)(win_w + 8u * margin_words);
 }
 
 static int irq_channel(void) { return margin_words ? dma_right : dma_ch; }
 
 static void update_margins(void) {
+    if (wide_line) {                // (640 + 30 or 32) * 1.5 = 1005 or 1008
+        margin_words = VGA_WIDE_MARGIN_WORDS;
+        return;
+    }
     margin_words = (uint32_t)(win_w + 8u * VGA_MARGIN_WORDS) * win_scale <= VGA_H_ACTIVE
         ? VGA_MARGIN_WORDS : 0u;
 }
 
 static void update_border_word(void) {
     uint8_t c = menu_view ? 0u : border_color;
-    border_word = 0x01010101u * c;
+    // Wide RGB222 words hold five packed pixels.
+    border_word = (wide_line && WIDE_PIXELS_PER_WORD == 5u)
+        ? 0x01041041u * (c & 63u) : 0x01010101u * c;
 }
 
 // Který řádek framebufferu se objeví na kterém řádku SVGA.
@@ -145,10 +233,20 @@ static void build_line_map(void) {
                        mapped_scanlines);
 }
 
+static uint32_t rgb_delay_loops(void) {
+    return wide_line ? vga_rgb_delay_loops_wide(scan_width())
+                     : vga_rgb_delay_loops(scan_width(), win_scale);
+}
+
+static uint32_t rgb_delay_fine(void) {
+    return wide_line ? vga_rgb_delay_fine_wide(scan_width())
+                     : vga_rgb_delay_fine(scan_width(), win_scale);
+}
+
+// Y counts pixels, or pixel pairs in the wide programs.
 static void prime_rgb(void) {
-    vga_prime_rgb_registers(pio, sm_rgb, off_rgb,
-                            vga_rgb_delay_loops(scan_width(), win_scale),
-                            scan_width());
+    vga_prime_rgb_registers(pio, sm_rgb, off_rgb, rgb_delay_loops(),
+                            wide_line ? scan_width() / 2u : scan_width());
 }
 
 // Load one line into the channels without starting them.
@@ -157,7 +255,8 @@ static const uint32_t black_word = 0;
 
 static inline void __not_in_flash_func(load_line)(uint32_t y) {
     const uint8_t *row = scanline_ptr(y);
-    dma_channel_set_trans_count(dma_ch, win_words, false);
+    dma_channel_set_trans_count(dma_ch, wide_line ? VGA_WIDE_W / WIDE_PIXELS_PER_WORD
+                                                  : win_words, false);
     dma_channel_set_read_addr(dma_ch, row, false);
     if (margin_words) {
         const volatile uint32_t *margin = row == black_line ? &black_word : &border_word;
@@ -174,6 +273,12 @@ static inline void __not_in_flash_func(start_line)(void) {
 
 static void arm_dma_first_line(void) {
     scanline = 0;
+    if (wide_line) {                // the first row; the IRQ stays ahead
+        wide_row[0] = wide_row[1] = -1;
+        pending_row = -1;
+        prepare_wide_now(0);
+        if (line_map[0] == SVGA_BLACK_ROW) prepare_wide_now(1);
+    }
     load_line(0);
 }
 
@@ -194,6 +299,11 @@ static void __not_in_flash_func(dma_handler)(void) {
     }
     load_line(scanline);
     start_line();
+    // Wide rows are prepared three lines ahead, while this one is sent.
+    if (wide_line) {
+        uint32_t ahead = scanline + 3u;
+        prepare_wide(ahead >= VGA_V_ACTIVE ? ahead - VGA_V_ACTIVE : ahead);
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -204,14 +314,16 @@ static void __not_in_flash_func(dma_handler)(void) {
 static void vga_start(void) {
     pio_clear_instruction_memory(pio);
 
-    // Patch RGB delays only while stopped; all SMs fit in 30 PIO slots.
+    // Patch RGB delays only while stopped. With the wide program the three
+    // SMs fill all 32 PIO slots; its pixel timing is fixed (2 + 1 clocks).
     uint off_hs  = pio_add_program(pio, &hsync_program);
     uint off_vs  = pio_add_program(pio, &vsync_program);
-    off_rgb = pio_add_program(pio, &RGB_PROGRAM);
+    off_rgb = pio_add_program(pio, wide_line ? &RGBW_PROGRAM : &RGB_PROGRAM);
     pio->instr_mem[off_rgb + 5] = pio_encode_mov(pio_x, pio_y) |
-        pio_encode_delay(vga_rgb_delay_fine(scan_width(), win_scale));
-    pio->instr_mem[off_rgb + 6] = pio_encode_out(pio_pins, PIN_RGB_COUNT) |
-        pio_encode_delay(win_scale - (PIN_RGB_COUNT == 6 ? 3u : 2u));
+        pio_encode_delay(rgb_delay_fine());
+    if (!wide_line)
+        pio->instr_mem[off_rgb + 6] = pio_encode_out(pio_pins, PIN_RGB_COUNT) |
+            pio_encode_delay(win_scale - (PIN_RGB_COUNT == 6 ? 3u : 2u));
 
     // --- hsync: XGA pixel clock, sideset GPIO6/8 ---
     pio_sm_config c = hsync_program_get_default_config(off_hs);
@@ -235,9 +347,11 @@ static void vga_start(void) {
 #endif
 
     // --- rgb: one PIO cycle per output pixel, autopull 32 ---
-    c = RGB_CONFIG(off_rgb);
+    c = wide_line ? RGBW_CONFIG(off_rgb) : RGB_CONFIG(off_rgb);
     sm_config_set_out_pins(&c, PIN_RGB_BASE, PIN_RGB_COUNT);
-    sm_config_set_out_shift(&c, true, true, 32);   // shift right, autopull
+    // Shift right, autopull; wide RGB222 words carry 5 x 6 bits.
+    sm_config_set_out_shift(&c, true, true,
+                            wide_line ? WIDE_PIXELS_PER_WORD * PIN_RGB_COUNT : 32u);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     set_pixel_clock(&c);
     pio_sm_set_consecutive_pindirs(pio, sm_rgb, PIN_RGB_BASE, PIN_RGB_COUNT,
@@ -263,7 +377,7 @@ static void vga_start(void) {
     channel_config_set_dreq(&dc, dreq);
     if (margin_words) channel_config_set_chain_to(&dc, dma_right);
     dma_channel_configure(dma_ch, &dc, &pio->txf[sm_rgb],
-                          scanline_ptr(0), win_words, false);
+                          black_line, win_words, false);
     dma_channel_set_irq0_enabled(dma_ch, !margin_words);
 
     dma_channel_config mc = dma_channel_get_default_config(dma_left);
@@ -358,13 +472,17 @@ void vga_get_window(uint16_t *x, uint16_t *y, uint16_t *w, uint16_t *h,
 }
 
 static void apply_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
-                         uint8_t scale) {
+                         uint8_t scale, vga_wide_line_fn wide) {
     if (x == win_x && y == win_y && w == win_w && h == win_h &&
-        scale == win_scale && mapped_scanlines == scanlines_active())
+        scale == win_scale && mapped_scanlines == scanlines_active() &&
+        wide == wide_line)
         return;
 
     const int restart = dma_ch >= 0 && !suspended;
     if (restart) vga_stop();
+    wide_line = wide;
+    wide_row[0] = wide_row[1] = -1;
+    pending_row = -1;
     win_x = x;
     win_y = y;
     win_w = w;
@@ -372,6 +490,7 @@ static void apply_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
     win_scale = scale;
     win_words = (uint16_t)(w / 4u);
     update_margins();
+    update_border_word();
     build_line_map();
 
     // Restore pixel timing, centering and DMA width as one stopped update.
@@ -391,15 +510,24 @@ void vga_menu_view(int active) {
         saved_w = win_w;
         saved_h = win_h;
         saved_scale = win_scale;
+        saved_wide_line = wide_line;
         menu_view = 1;
         update_border_word();
-        apply_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
+        apply_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE, NULL);
         return;
     }
     if (!menu_view) return;
     menu_view = 0;
     update_border_word();
-    apply_window(saved_x, saved_y, saved_w, saved_h, saved_scale);
+    apply_window(saved_x, saved_y, saved_w, saved_h, saved_scale, saved_wide_line);
+}
+
+void vga_set_wide(vga_wide_line_fn line) {
+    if (menu_view) {                // takes effect when the menu closes
+        saved_wide_line = line;
+        return;
+    }
+    apply_window(win_x, win_y, win_w, win_h, win_scale, line);
 }
 
 void vga_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
@@ -418,7 +546,7 @@ void vga_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
         saved_scale = scale;
         return;
     }
-    apply_window(x, y, w, h, scale);
+    apply_window(x, y, w, h, scale, wide_line);
 }
 
 
@@ -429,7 +557,7 @@ void vga_set_scanlines(int enabled) {
     scanlines_enabled = enabled != 0;
     // Changes made in a menu take effect when its saved machine view is
     // restored. Rebuild even if its geometry matches the full menu view.
-    if (!menu_view) apply_window(win_x, win_y, win_w, win_h, win_scale);
+    if (!menu_view) apply_window(win_x, win_y, win_w, win_h, win_scale, wide_line);
 }
 
 int vga_get_scanlines(void) { return scanlines_enabled; }

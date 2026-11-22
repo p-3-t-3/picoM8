@@ -274,6 +274,7 @@ void setup1() {
     while (!clock_ready) tight_loop_contents();
     usb_keyboard_host_init();
     vga_init(VGA_SCALE_FULL);
+    video_set_wide_supported(1);        // 640-pixel rows (MZ-800 640x200)
     vga_clear(0x00);
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
     sn76489_audio_init(PICOM8_AUDIO_PIN);
@@ -289,6 +290,8 @@ void setup1() {
         // using its cropped 3x window.
         vga_menu_view(1);
         vga_set_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
+        // A wide line source lives in the previous CPU's SRAM overlay.
+        vga_set_wide(NULL);
         int index = autostart ? last_machine_index()
                               : menu_select_machine(last_machine_index());
         autostart = false;
@@ -342,5 +345,6 @@ void loop1() {
     if (video_consume(&vga_framebuffer()[0][0], VGA_FB_W)) {
         if (M->draw_overlay) M->draw_overlay();
         vga_set_border(video_border_color());
+        vga_set_wide(video_wide_line());
     }
 }

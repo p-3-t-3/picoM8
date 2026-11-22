@@ -165,7 +165,9 @@ The margins show the machine's border colour, as on the Pi: chained DMA
 adds 8 border pixels on each side of every row (3x: 24 output pixels,
 the outer 8 stay black); menus and scanline gaps keep them black.
 MSX1 and SORD M5 can switch between that bordered view and 4x zoom, which
-fills 1024x768 with their 256x192 active picture. Pi HDMI and RGB222 VGA
+fills 1024x768 with their 256x192 active picture. The Sharp MZ-800's 640x200 mode is
+scanned in pixel pairs of 2 + 1 XGA pixels (its own PIO program), as wide
+as the 3x view and with every edge on the XGA pixel grid. Pi HDMI and RGB222 VGA
 use the same XGA resolution and 3x/4x views, configured through firmware
 DMT mode 16 and a double-buffered 8-bit GPU framebuffer.
 

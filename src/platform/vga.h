@@ -106,6 +106,21 @@ void vga_resync(void);
 // akceptovaný — dvojitý buffer se do RAM RP2040 vedle emulátoru nevejde).
 uint8_t (*vga_framebuffer(void))[VGA_FB_W];
 
+// Wide scanout for 640-pixel modes (Sharp MZ-800 640x200). The vertical
+// layout stays the 320x256 view at 3x; every row is VGA_WIDE_W pixels in
+// pairs of 2 + 1 XGA pixels, so the picture is as wide as the 320 view and
+// every edge stays on the XGA pixel grid (half-pixel edges shimmer). The DMA
+// interrupt asks `line` for each framebuffer row three scanlines before it
+// is shown (one call per interrupt, well under a line); the returned 640
+// bytes must stay valid until the row after next has been asked for, and
+// the driver may repack them in place (RGB222: 5 pixels per word, in the
+// following interrupts). It runs in the interrupt, from RAM. NULL returns to
+// the normal framebuffer scanout. Menus always use the normal one; the choice
+// is restored when they close. Render core only; the scanout restarts.
+#define VGA_WIDE_W 640
+typedef const uint8_t *(*vga_wide_line_fn)(unsigned row);
+void vga_set_wide(vga_wide_line_fn line);
+
 // Border colour of the side margins the scaled window leaves free (3x:
 // 32 px left and right). Render core, once per frame; menus show black.
 void vga_set_border(uint8_t color);

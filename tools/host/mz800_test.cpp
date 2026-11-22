@@ -136,6 +136,69 @@ static void tap(uint8_t usage, int hold = 4, int after = 4) {
 
 static void render(void) { mz800_video_source.render(NULL, &fb[0][0], 320); }
 
+// Types text on the positional keyboard: letters, digits, space, Enter,
+// '"' (Shift+2) and ':' (the ' key).
+static void type_text(const char *text) {
+    for (const char *c = text; *c; ++c) {
+        uint8_t usage = 0, mods = 0;
+        if (*c >= 'A' && *c <= 'Z') usage = (uint8_t)(0x04 + *c - 'A');
+        else if (*c >= '1' && *c <= '9') usage = (uint8_t)(0x1e + *c - '1');
+        else if (*c == '0') usage = 0x27;
+        else if (*c == ' ') usage = 0x2c;
+        else if (*c == '\n') usage = 0x28;
+        else if (*c == ':') usage = 0x34;
+        else if (*c == '"') { usage = 0x1f; mods = 0x02; }
+        assert(usage);
+        held_mods = mods;
+        tap(usage);
+        held_mods = 0;
+    }
+}
+
+// The 640-pixel picture as the wide scanout sends it: every row from the
+// line source, plus a screenshot of it.
+static void check_wide(const char *name) {
+    video_set_wide_supported(1);
+    render();
+    assert(mz800_video_source.wide && mz800_video_source.wide());
+    static uint8_t wide[256][640];
+    for (unsigned row = 0; row < 256; ++row)
+        memcpy(wide[row], mz800_video_source.wide_line(row), 640);
+    // Border rows are the framebuffer doubled (the overlay lives there).
+    for (int row = 0; row < 256; ++row) {
+        if (row >= 28 && row < 228) continue;
+        for (int x = 0; x < 640; ++x) assert(wide[row][x] == fb[row][x / 2]);
+    }
+    // Picture rows: one bit per pixel, bit 0 leftmost, two colours.
+    const uint8_t *v = mz800_vram();
+    int colour[2] = { -1, -1 }, set = 0;
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 640; ++x) {
+            int bit = (v[y * 80 + x / 8] >> (x & 7)) & 1;
+            uint8_t px = wide[28 + y][x];
+            if (colour[bit] < 0) colour[bit] = px;
+            assert(px == colour[bit]);
+            set += bit;
+        }
+    assert(colour[0] >= 0 && colour[1] >= 0 && colour[0] != colour[1]);
+    printf("Wide 640x200: %d lit pixels, colours %02X/%02X\n", set, colour[0], colour[1]);
+    if (out_dir) {
+        std::string path = std::string(out_dir) + "/" + name + ".ppm";
+        FILE *f = fopen(path.c_str(), "wb");
+        assert(f);
+        fprintf(f, "P6\n640 256\n255\n");
+        for (int y = 0; y < 256; ++y)
+            for (int x = 0; x < 640; ++x) {
+                uint8_t c = wide[y][x];
+                uint8_t rgb[3] = { (uint8_t)(((c >> 4) & 3) * 85), (uint8_t)(((c >> 2) & 3) * 85),
+                                   (uint8_t)((c & 3) * 85) };
+                fwrite(rgb, 1, 3, f);
+            }
+        fclose(f);
+    }
+    video_set_wide_supported(0);
+}
+
 static void shot(const char *name) {
     render();
     if (!out_dir) return;
@@ -430,6 +493,15 @@ int main(int argc, char **argv) {
 #endif
             shot("mz800_basic_key");
             puts("BASIC takes keyboard input");
+
+            // 640x200 / 2 colours: 80-column BASIC.
+            type_text("\nINIT \"CRT:M3\"\nPRINT \"HELLO 80 COLUMNS\"\n");
+            frames(50);
+            mz800_gdg_view_t g;
+            mz800_gdg_view(&g);
+            printf("BASIC INIT \"CRT:M3\": DMD=%02X\n", g.dmd);
+            assert(g.dmd == 0x04);
+            check_wide("mz800_basic_640");
         }
 
         // The cassette overlay is composed into the top border rows.

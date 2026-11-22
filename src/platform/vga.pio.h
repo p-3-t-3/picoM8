@@ -178,3 +178,87 @@ static inline pio_sm_config rgb8_program_get_default_config(uint offset) {
 }
 #endif
 
+// ---- //
+// rgbw //
+// ---- //
+
+#define rgbw_wrap_target 6
+#define rgbw_wrap 10
+#define rgbw_pio_version 0
+
+static __pio_const uint16_t rgbw_program_instructions[] = {
+    0xa003, //  0: mov    pins, null
+    0x20c1, //  1: wait   1 irq, 1
+    0xa026, //  2: mov    x, isr
+    0xb203, //  3: mov    pins, null             [18]
+    0x0043, //  4: jmp    x--, 3
+    0xa022, //  5: mov    x, y
+            //     .wrap_target
+    0x6006, //  6: out    pins, 6
+    0x004a, //  7: jmp    x--, 10
+    0x6006, //  8: out    pins, 6
+    0x0000, //  9: jmp    0
+    0x6006, // 10: out    pins, 6
+            //     .wrap
+};
+
+#if !PICO_NO_HARDWARE
+static __pio_const struct pio_program rgbw_program = {
+    .instructions = rgbw_program_instructions,
+    .length = 11,
+    .origin = -1,
+    .pio_version = rgbw_pio_version,
+#if PICO_PIO_VERSION > 0
+    .used_gpio_ranges = 0x0
+#endif
+};
+
+static inline pio_sm_config rgbw_program_get_default_config(uint offset) {
+    pio_sm_config c = pio_get_default_sm_config();
+    sm_config_set_wrap(&c, offset + rgbw_wrap_target, offset + rgbw_wrap);
+    return c;
+}
+#endif
+
+// ----- //
+// rgbw8 //
+// ----- //
+
+#define rgbw8_wrap_target 6
+#define rgbw8_wrap 10
+#define rgbw8_pio_version 0
+
+static __pio_const uint16_t rgbw8_program_instructions[] = {
+    0xa003, //  0: mov    pins, null
+    0x20c1, //  1: wait   1 irq, 1
+    0xa026, //  2: mov    x, isr
+    0xb203, //  3: mov    pins, null             [18]
+    0x0043, //  4: jmp    x--, 3
+    0xa022, //  5: mov    x, y
+            //     .wrap_target
+    0x6008, //  6: out    pins, 8
+    0x004a, //  7: jmp    x--, 10
+    0x6008, //  8: out    pins, 8
+    0x0000, //  9: jmp    0
+    0x6008, // 10: out    pins, 8
+            //     .wrap
+};
+
+#if !PICO_NO_HARDWARE
+static __pio_const struct pio_program rgbw8_program = {
+    .instructions = rgbw8_program_instructions,
+    .length = 11,
+    .origin = -1,
+    .pio_version = rgbw8_pio_version,
+#if PICO_PIO_VERSION > 0
+    .used_gpio_ranges = 0x0
+#endif
+};
+
+static inline pio_sm_config rgbw8_program_get_default_config(uint offset) {
+    pio_sm_config c = pio_get_default_sm_config();
+    sm_config_set_wrap(&c, offset + rgbw8_wrap_target, offset + rgbw8_wrap);
+    return c;
+}
+#endif
+

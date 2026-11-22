@@ -39,6 +39,16 @@ uint8_t video_border_color(void) {
     return src && src->border_color ? src->border_color() : 0;
 }
 
+static int wide_supported;
+
+void video_set_wide_supported(int supported) { wide_supported = supported != 0; }
+int video_wide_supported(void) { return wide_supported; }
+
+video_wide_line_fn video_wide_line(void) {
+    return wide_supported && src && src->wide && src->wide_line && src->wide()
+        ? src->wide_line : NULL;
+}
+
 static uint8_t *slot[2];
 static int slot_count = 2;
 static volatile int ready_slot = -1;   // hotový, nevyzvednutý snímek

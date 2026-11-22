@@ -173,10 +173,14 @@ menu_scanlines_test: menu_view_test.c $(SRC)/platform/menu.c $(SRC)/platform/fb_
 	$(CC) $(CFLAGS) -DPICOM8_ENABLE_SCANLINES=1 -o $@ \
 		menu_view_test.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c
 
-test-scanlines: vga_line_map_test menu_scanlines_test vga_xga_timing_test vga_rgb_setup_test
+vga_wide_pack_test: vga_wide_pack_test.c $(SRC)/platform/vga_wide_pack.h
+	$(CC) $(CFLAGS) -o $@ vga_wide_pack_test.c
+
+test-scanlines: vga_line_map_test menu_scanlines_test vga_xga_timing_test vga_rgb_setup_test vga_wide_pack_test
 	./vga_line_map_test
 	./menu_scanlines_test
 	./vga_xga_timing_test
+	./vga_wide_pack_test
 	./vga_rgb_setup_test
 
 ONDRA_ROM_FLAGS := $(CFLAGS) -I$(SRC) -Iraspi_stubs -I../../ports/raspi/src/compat
@@ -425,7 +429,7 @@ test-z80-zex: z80_zex_test
 
 clean:
 	rm -f audio_batch_test
-	rm -f z80_zex_test
+	rm -f z80_zex_test vga_wide_pack_test
 	rm -f mz800_test
 	rm -rf .mz800-obj .mz800-test
 	rm -f emulation_profile_navigation_scanlines_test

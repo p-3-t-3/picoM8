@@ -52,6 +52,13 @@ typedef struct {
     // Current border colour in the framebuffer's pixel encoding.
     // Optional: machines without a programmable border use black.
     uint8_t (*border_color)(void);
+
+    // Optional 640-pixel picture (Sharp MZ-800 640x200). `wide` says whether
+    // the frame just rendered wants it; `wide_line` then returns the 640
+    // pixels of one framebuffer row, called from the scanout interrupt.
+    // Only used where the platform supports it (video_set_wide_supported).
+    int (*wide)(void);
+    const uint8_t *(*wide_line)(unsigned row);
 } video_source_t;
 
 // Předá se jednou při bootu; alokuje oba snapshot buffery, tedy
@@ -81,6 +88,14 @@ void video_row_end(unsigned y, uint8_t *dst, uint8_t *row, unsigned width);
 
 // Output backends use this to fill the area outside the scaled image.
 uint8_t video_border_color(void);
+
+// Wide scanout: the platform says whether it can show 640-pixel rows; the
+// machine renders its normal framebuffer picture otherwise. After a frame
+// the output backend asks for the line source (NULL = normal scanout).
+void video_set_wide_supported(int supported);
+int video_wide_supported(void);
+typedef const uint8_t *(*video_wide_line_fn)(unsigned row);
+video_wide_line_fn video_wide_line(void);
 
 // Kolik snímků Core 0 zahodil, protože Core 1 nestíhal. Diagnostika.
 uint32_t video_dropped_frames(void);
