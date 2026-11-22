@@ -244,10 +244,13 @@ static inline void pmd85_apply_pending_bits(void) {
     psg.pmd85_bits_dirty = 0;
 }
 
+// Input clock of the chip; machines with another crystal set it at boot.
+static uint32_t psg_clock_hz = SN76489_CLOCK_HZ;
+
 static inline uint64_t tone_step_q32_from_period(uint16_t period) {
     if (!period) period = 0x0400u;
     // Výstupní frekvence tónu je clock / (32 * period).
-    uint64_t numerator = ((uint64_t)SN76489_CLOCK_HZ << 32);
+    uint64_t numerator = ((uint64_t)psg_clock_hz << 32);
     uint64_t denominator = (uint64_t)32u * period * SN76489_SAMPLE_HZ;
     return numerator / denominator;
 }
@@ -266,7 +269,7 @@ static inline uint64_t noise_step_from_ctrl(uint8_t ctrl) {
 
     // Pevné šumové frekvence: clock/512, /1024, /2048.
     uint32_t divider = 512u << rate;
-    uint64_t numerator = ((uint64_t)SN76489_CLOCK_HZ << 32);
+    uint64_t numerator = ((uint64_t)psg_clock_hz << 32);
     uint64_t denominator = (uint64_t)divider * SN76489_SAMPLE_HZ;
     return numerator / denominator;
 }
@@ -437,6 +440,15 @@ void sn76489_write(uint8_t value) {
     } else if (reg & 1u) {
         psg.volume[reg >> 1] = value & 0x0Fu;
     }
+    psg_lock_exit();
+}
+
+void sn76489_set_clock(uint32_t clock_hz) {
+    psg_lock_enter();
+    psg_clock_hz = clock_hz ? clock_hz : SN76489_CLOCK_HZ;
+    // Recompute every step from the new clock on the next sample.
+    for (int i = 0; i < 3; ++i) psg.cached_period[i] = 0xFFFFu;
+    psg.cached_noise_ctrl = 0xFFu;
     psg_lock_exit();
 }
 
@@ -621,6 +633,14 @@ void sn76489_beeper_reset(uint32_t cpu_hz, uint32_t tone_hz) {
     beeper_sample_period = beeper_cpu_hz / SN76489_SAMPLE_HZ;
     beeper_sample_remainder = beeper_cpu_hz % SN76489_SAMPLE_HZ;
     beeper_sample_cycles_left = beeper_sample_period + (beeper_sample_remainder != 0);
+}
+
+void sn76489_beeper_set_tone(uint32_t tone_hz) {
+#if PICOM8_AUDIO_BATCH
+    sn76489_beeper_flush();     // earlier cycles keep the previous pitch
+#endif
+    if (beeper_cpu_hz)
+        beeper_step = (uint32_t)(((uint64_t)tone_hz << 32) / beeper_cpu_hz);
 }
 
 void PICOM8_HOT_FUNC(sn76489_beeper_advance)(uint8_t active, uint32_t tstates) {

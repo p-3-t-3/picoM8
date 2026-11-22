@@ -1,6 +1,7 @@
 # raspiM8
 
-picoM8's machines (Ondra SPO 186, PMD 85-1/2/2A/3, SORD M5, MSX1) on a bare-metal
+picoM8's machines (Ondra SPO 186, PMD 85-1/2/2A/3, SORD M5, MSX1, SAPI-1,
+Sharp MZ-800) on a bare-metal
 Raspberry Pi 3B+, without Linux, built on [Circle](https://github.com/rsta2/circle).
 
 The machines, CPU cores, peripherals, video pipeline and menus are compiled

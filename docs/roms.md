@@ -11,6 +11,7 @@ soubor je záznam, odkud jsou a na základě čeho se šíří.
 | PMD 85-1 | `src/machines/pmd85/rom_monit1.c` | monitor `monit1.rom` | svolení, níž |
 | SORD M5 | `src/machines/sordm5/rom_sord_monitor.c` | monitor M5 | níž |
 | SORD M5 | `src/machines/sordm5/rom_sord_basic.c` | cartridge BASIC-F | níž |
+| Sharp MZ-800 | `src/machines/mz800/rom_mz800_{monitor,ipl,cg}.c` | ROM 9Z-504M: MZ-700 monitor, IPL, CGROM | provenance below |
 | SAPI-1 | `src/machines/sapi1/sapi1_roms.c` | MicroBASIC 2.4 (REM-1/2K and JPR-1/1K), Monitor V4.0F + MIKOS V4.0H | provenance below |
 
 ## MSX1 — C-BIOS
@@ -46,6 +47,14 @@ firmware na vestavěném obrazu nestojí.
 Sord Computer Corporation zanikla a k obrazům se nikdo nehlásí; v retro
 komunitě se volně šíří. Stejné jako u Ondry: kdyby se držitel práv ozval,
 obrazy z firmwaru vypadnou.
+
+## Sharp MZ-800 — ROM 9Z-504M
+
+The three images (MZ-700 monitor 4 kB, IPL 8 kB, CGROM 4 kB) are the
+`roms/` files of the MZ-800 webulator, which embeds them the same way.
+Unlike Sord, Sharp Corporation still exists; no permission is recorded
+here yet. The MZ-800 has no SD replacement for its ROM yet, so removing
+the built-in images would leave it without firmware.
 
 ## Systémová ROM ze SD karty
 

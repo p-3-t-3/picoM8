@@ -166,4 +166,9 @@ int main(void) {
     check_program(8, 256, 4);
     check_program(6, 256, 3); // Non-default crop is centered dynamically too.
     check_program(8, 256, 3);
+    // 3x with border-colour side margins: 8 + 320 + 8 source pixels.
+    check_program(6, 336, 3);
+    check_program(8, 336, 3);
+    check_program(6, 272, 3);   // 256 crop with margins
+    check_program(8, 272, 3);
 }

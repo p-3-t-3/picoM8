@@ -332,6 +332,28 @@ PMD85_TEST_CPP := $(SRC)/machines/pmd85/pmd85_storage.cpp \
 PMD85_TEST_FLAGS := $(CFLAGS) -DPICOM8_PMD85_MODEL_TEST -DPICOM8_ENABLE_AUDIO=1
 PMD85_TEST_SD_INCLUDE := -I../../ports/raspi/src/compat
 
+# Sharp MZ-800: real ROMs, both SW1 positions, MZF through the PC5 waveform.
+MZ800_FLAGS := -I../../ports/raspi/src/compat $(CFLAGS) -I$(SRC) -DMZ800_STATS -DPICOM8_ENABLE_AUDIO=1
+MZ800_C := core/machine_ram.c core/video.c cpu/z80/z80_core.c cpu/z80/z80_cycles.c \
+          cpu/z80/z80_tables.c machines/mz800/mz800_bus.c machines/mz800/mz800_keyboard.c \
+          machines/mz800/mz800_video.c machines/mz800/rom_mz800_monitor.c \
+          machines/mz800/rom_mz800_ipl.c machines/mz800/rom_mz800_cg.c \
+          platform/tape_overlay.c platform/fb_draw.c
+MZ800_OBJS := $(addprefix .mz800-obj/,$(MZ800_C:.c=.o))
+.mz800-obj/%.o: $(SRC)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(MZ800_FLAGS) -MMD -MP -c -o $@ $<
+-include $(MZ800_OBJS:.o=.d)
+mz800_test: mz800_test.cpp $(MZ800_OBJS) $(SRC)/machines/mz800/mz800_tape.cpp $(SRC)/platform/sd_files.cpp
+	$(CXX) $(MZ800_FLAGS) -std=c++11 -o $@ mz800_test.cpp $(SRC)/machines/mz800/mz800_tape.cpp \
+		$(SRC)/platform/sd_files.cpp $(MZ800_OBJS)
+MZ800_TAPE ?= $(HOME)/Vyvoj/webulators/mz800/tapes/cmt-demo.mzf
+MZ800_BASIC ?= $(HOME)/Vyvoj/webulators/mz800/tapes/1z-016a.mzf
+test-mz800: mz800_test
+	./mz800_test $(wildcard $(MZ800_TAPE))
+	$(if $(wildcard $(MZ800_BASIC)),./mz800_test $(MZ800_BASIC) "" basic)
+.PHONY: test-mz800
+
 pmd85_model_test: $(PMD85_TEST_C) $(PMD85_TEST_CPP) \
     $(wildcard $(SRC)/machines/pmd85/*.h) $(SRC)/machines/pmd85/pmd85_bus.c \
     $(SRC)/core/machine.h $(SRC)/platform/menu.h $(SRC)/platform/sd_files.h
@@ -390,8 +412,21 @@ docs-img: menushot
 	mv logo.png ../../docs/img/picom8_logo.png
 	mv machines.png ../../docs/img/picom8_vyber_pocitace.png
 
+# ZEXALL (GPL, not in picoM8) from a MAME checkout: make test-z80-zex
+ZEX_DIR ?= $(HOME)/Vyvoj/mame/src/zexall
+Z80_CORE_C := $(SRC)/cpu/z80/z80_core.c $(SRC)/cpu/z80/z80_cycles.c $(SRC)/cpu/z80/z80_tables.c
+z80_zex_test: z80_zex_test.c $(Z80_CORE_C) $(wildcard $(SRC)/cpu/z80/*.h)
+	$(CC) -I../../ports/raspi/src/compat $(CFLAGS) -I$(SRC) -DZEX_HEADER='"$(ZEX_DIR)/zexall.h"' \
+		-o $@ z80_zex_test.c $(Z80_CORE_C)
+test-z80-zex: z80_zex_test
+	./z80_zex_test
+.PHONY: test-z80-zex
+
 clean:
 	rm -f audio_batch_test
+	rm -f z80_zex_test
+	rm -f mz800_test
+	rm -rf .mz800-obj .mz800-test
 	rm -f emulation_profile_navigation_scanlines_test
 	rm -f emulation_profile_navigation_test
 	rm -f emulation_profile_test

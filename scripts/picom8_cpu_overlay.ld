@@ -12,7 +12,7 @@
  * ASSERT below fails; raise the reserve (in 256-byte steps). A build that
  * keeps a CPU in flash passes -Wl,--defsym=PICOM8_Z80_RESERVE=0.
  */
-    PROVIDE(PICOM8_Z80_RESERVE = 0x6800);
+    PROVIDE(PICOM8_Z80_RESERVE = 0x7500);
     PROVIDE(PICOM8_I8080_RESERVE = 0x2400);
 
     .picom8_z80 (ORIGIN(RAM) + LENGTH(RAM) - PICOM8_Z80_RESERVE) :

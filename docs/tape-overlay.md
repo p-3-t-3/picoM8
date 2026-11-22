@@ -14,10 +14,13 @@ outputs. It is composed with each newly rendered machine frame, outside menus.
 | Ondra SPO 186 | TAP |
 | PMD 85-1/2/2A/3 | PMD, PTP |
 | SAPI-1 | S1T |
+| Sharp MZ-800 | MZF, M12 |
 
 SORD M5 and MSX1 currently have cartridge support without cassette playback;
-they have no mounted-tape overlay. New cassette-capable machines can supply
-the same status callback without implementing another renderer.
+they have no mounted-tape overlay. Their TMS9918A renderer already composes
+rows through the overlay hooks, so a cassette for them only needs the same
+status callback. New cassette-capable machines likewise need no renderer of
+their own.
 
 The overlay stays visible while an inserted tape is waiting or idle, and
 shows 100% for two seconds at completion, then disappears. Rewind returns to
@@ -26,7 +29,8 @@ the cassette removes the overlay when the next machine frame is rendered.
 Ondra's former timed playback-status label is replaced by this shared display.
 
 Percentages follow consumed tape-file position, rather than the SD reader's
-buffer position. SAPI-1 excludes the S1T container header and the two trailer
+buffer position. Sharp MZ-800 counts waveform pulses up to the end of the
+first data copy, where its ROM stops the motor; an instant load jumps there. SAPI-1 excludes the S1T container header and the two trailer
 bytes of a recognized, checksum-valid final MIKOS block: the monitor finishes
 loading without reading that trailer. The tape data itself is preserved.
 Leaders and timed

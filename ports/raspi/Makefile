@@ -58,6 +58,9 @@ PICOM8_C := \
 	machines/sapi1/sapi1_keyboard.c machines/sapi1/sapi1_video.c \
 	machines/sapi1/sapi1_machine.c machines/sapi1/sapi1_menu.c \
 	machines/sapi1/sapi1_tape.c machines/sapi1/sapi1_roms.c \
+	machines/mz800/mz800_bus.c machines/mz800/mz800_keyboard.c \
+	machines/mz800/mz800_machine.c machines/mz800/mz800_menu.c machines/mz800/mz800_video.c \
+	machines/mz800/rom_mz800_cg.c machines/mz800/rom_mz800_ipl.c machines/mz800/rom_mz800_monitor.c \
 	platform/fb_draw.c platform/tape_overlay.c platform/menu.c platform/boot_media.c platform/usb_keyboard_input.c
 
 PICOM8_CPP := \
@@ -68,6 +71,7 @@ PICOM8_CPP := \
 	machines/sordm5/sordm5_storage.cpp \
 	machines/msx1/msx1_storage.cpp \
 	machines/sapi1/sapi1_storage.cpp \
+	machines/mz800/mz800_tape.cpp \
 	platform/sd_files.cpp platform/settings.cpp
 
 # --- raspiM8's own platform layer ---------------------------------------

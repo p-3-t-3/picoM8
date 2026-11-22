@@ -11,7 +11,9 @@ int a_prime, b_prime, c_prime, d_prime, e_prime, h_prime, l_prime;
 int ix, iy;
 int i, r;
 int sp = 0xdff0, pc;
-z80_flags_t flags, flags_prime;
+uint8_t z80_f, z80_f_prime;
+// S, Z, Y, X of a result byte, and the same with even parity in P.
+uint8_t z80_sz53[256], z80_sz53p[256];
 int imode, iff1, iff2;
 int halted, do_delayed_di, do_delayed_ei;
 int cycle_counter;
@@ -33,7 +35,6 @@ uint32_t fd_opcode_histogram[256];
 #endif
 
 // --- tabulky (definice; naplní z80_init_tables) ---
-Z80Fn instructions[256];
 Z80Fn ed_instructions[256];
 Z80Fn dd_instructions[256];
 
@@ -54,38 +55,12 @@ int PICOM8_Z80_FUNC(get_signed_offset_byte)(int value) {
     return value;
 }
 
-int PICOM8_Z80_FUNC(get_flags_register)(void) {
-    return (flags.S << 7) | (flags.Z << 6) | (flags.Y << 5) | (flags.H << 4) |
-           (flags.X << 3) | (flags.P << 2) | (flags.N << 1) | (flags.C);
-}
-int PICOM8_Z80_FUNC(get_flags_prime)(void) {
-    return (flags_prime.S << 7) | (flags_prime.Z << 6) | (flags_prime.Y << 5) |
-           (flags_prime.H << 4) | (flags_prime.X << 3) | (flags_prime.P << 2) |
-           (flags_prime.N << 1) | (flags_prime.C);
-}
-void PICOM8_Z80_FUNC(set_flags_register)(int operand) {
-    flags.S = (operand & 0x80) >> 7;
-    flags.Z = (operand & 0x40) >> 6;
-    flags.Y = (operand & 0x20) >> 5;
-    flags.H = (operand & 0x10) >> 4;
-    flags.X = (operand & 0x08) >> 3;
-    flags.P = (operand & 0x04) >> 2;
-    flags.N = (operand & 0x02) >> 1;
-    flags.C = (operand & 0x01);
-}
-void PICOM8_Z80_FUNC(set_flags_prime)(int operand) {
-    flags_prime.S = (operand & 0x80) >> 7;
-    flags_prime.Z = (operand & 0x40) >> 6;
-    flags_prime.Y = (operand & 0x20) >> 5;
-    flags_prime.H = (operand & 0x10) >> 4;
-    flags_prime.X = (operand & 0x08) >> 3;
-    flags_prime.P = (operand & 0x04) >> 2;
-    flags_prime.N = (operand & 0x02) >> 1;
-    flags_prime.C = (operand & 0x01);
-}
+int PICOM8_Z80_FUNC(get_flags_register)(void) { return z80_f; }
+int PICOM8_Z80_FUNC(get_flags_prime)(void) { return z80_f_prime; }
+void PICOM8_Z80_FUNC(set_flags_register)(int operand) { z80_f = (uint8_t)operand; }
+void PICOM8_Z80_FUNC(set_flags_prime)(int operand) { z80_f_prime = (uint8_t)operand; }
 void PICOM8_Z80_FUNC(update_xy_flags)(int result) {
-    flags.Y = (result & 0x20) >> 5;
-    flags.X = (result & 0x08) >> 3;
+    z80_f = (uint8_t)((z80_f & ~(F_Y | F_X)) | (result & (F_Y | F_X)));
 }
 
 int PICOM8_Z80_FUNC(get_parity)(int value) {
@@ -154,150 +129,103 @@ void PICOM8_Z80_FUNC(do_reset)(int address) {
     pc = (address - 1) & 0xffff;
 }
 
+// F after A - operand - carry (SUB, SBC, CP before its X/Y fix-up).
+static inline uint8_t sub_flags(int operand, int result) {
+    return (uint8_t)(z80_sz53[result & 0xff] | ((a ^ operand ^ result) & F_H) |
+                     (((a ^ operand) & (a ^ result) & 0x80) >> 5) | F_N | ((result >> 8) & F_C));
+}
+
 void PICOM8_Z80_FUNC(do_add)(uint8_t operand) {
     int result = a + operand;
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = !(result & 0xff) ? 1 : 0;
-    flags.H = (((operand & 0x0f) + (a & 0x0f)) & 0x10) ? 1 : 0;
-    flags.P = ((a & 0x80) == (operand & 0x80)) && ((a & 0x80) != (result & 0x80)) ? 1 : 0;
-    flags.N = 0;
-    flags.C = (result & 0x100) ? 1 : 0;
+    z80_f = (uint8_t)(z80_sz53[result & 0xff] | ((a ^ operand ^ result) & F_H) |
+                      (((~(a ^ operand) & (a ^ result)) & 0x80) >> 5) | ((result >> 8) & F_C));
     a = result & 0xff;
-    update_xy_flags(a);
 }
 void PICOM8_Z80_FUNC(do_adc)(uint8_t operand) {
-    int result = a + operand + flags.C;
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = !(result & 0xff) ? 1 : 0;
-    flags.H = (((operand & 0x0f) + (a & 0x0f) + flags.C) & 0x10) ? 1 : 0;
-    flags.P = ((a & 0x80) == (operand & 0x80)) && ((a & 0x80) != (result & 0x80)) ? 1 : 0;
-    flags.N = 0;
-    flags.C = (result & 0x100) ? 1 : 0;
+    int result = a + operand + (z80_f & F_C);
+    z80_f = (uint8_t)(z80_sz53[result & 0xff] | ((a ^ operand ^ result) & F_H) |
+                      (((~(a ^ operand) & (a ^ result)) & 0x80) >> 5) | ((result >> 8) & F_C));
     a = result & 0xff;
-    update_xy_flags(a);
 }
 void PICOM8_Z80_FUNC(do_sub)(uint8_t operand) {
     int result = a - operand;
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = !(result & 0xff) ? 1 : 0;
-    flags.H = (((a & 0x0f) - (operand & 0x0f)) & 0x10) ? 1 : 0;
-    flags.P = ((a & 0x80) != (operand & 0x80)) && ((a & 0x80) != (result & 0x80)) ? 1 : 0;
-    flags.N = 1;
-    flags.C = (result & 0x100) ? 1 : 0;
+    z80_f = sub_flags(operand, result);
     a = result & 0xff;
-    update_xy_flags(a);
 }
 void PICOM8_Z80_FUNC(do_sbc)(uint8_t operand) {
-    int result = a - operand - flags.C;
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = !(result & 0xff) ? 1 : 0;
-    flags.H = (((a & 0x0f) - (operand & 0x0f) - flags.C) & 0x10) ? 1 : 0;
-    flags.P = ((a & 0x80) != (operand & 0x80)) && ((a & 0x80) != (result & 0x80)) ? 1 : 0;
-    flags.N = 1;
-    flags.C = (result & 0x100) ? 1 : 0;
+    int result = a - operand - (z80_f & F_C);
+    z80_f = sub_flags(operand, result);
     a = result & 0xff;
-    update_xy_flags(a);
 }
 void PICOM8_Z80_FUNC(do_cp)(uint8_t operand) {
-    int temp = a;
-    do_sub(operand);
-    a = temp;
-    update_xy_flags(operand);
+    // As SUB without storing A; X and Y come from the operand.
+    uint8_t f = sub_flags(operand, a - operand);
+    z80_f = (uint8_t)((f & ~(F_Y | F_X)) | (operand & (F_Y | F_X)));
 }
 void PICOM8_Z80_FUNC(do_and)(uint8_t operand) {
-    a &= operand & 0xff;
-    flags.S = (a & 0x80) ? 1 : 0;
-    flags.Z = !a ? 1 : 0;
-    flags.H = 1;
-    flags.P = get_parity(a);
-    flags.N = 0;
-    flags.C = 0;
-    update_xy_flags(a);
+    a &= operand;
+    z80_f = (uint8_t)(z80_sz53p[a] | F_H);
 }
 void PICOM8_Z80_FUNC(do_or)(uint8_t operand) {
     a = (operand | a) & 0xff;
-    flags.S = (a & 0x80) ? 1 : 0;
-    flags.Z = !a ? 1 : 0;
-    flags.H = 0;
-    flags.P = get_parity(a);
-    flags.N = 0;
-    flags.C = 0;
-    update_xy_flags(a);
+    z80_f = z80_sz53p[a];
 }
 void PICOM8_Z80_FUNC(do_xor)(uint8_t operand) {
     a = (operand ^ a) & 0xff;
-    flags.S = (a & 0x80) ? 1 : 0;
-    flags.Z = !a ? 1 : 0;
-    flags.H = 0;
-    flags.P = get_parity(a);
-    flags.N = 0;
-    flags.C = 0;
-    update_xy_flags(a);
+    z80_f = z80_sz53p[a];
 }
 uint8_t PICOM8_Z80_FUNC(do_inc)(uint8_t operand) {
-    int result = operand + 1;
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = !(result & 0xff) ? 1 : 0;
-    flags.H = ((operand & 0x0f) == 0x0f) ? 1 : 0;
-    flags.P = (operand == 0x7f) ? 1 : 0;
-    flags.N = 0;
-    result &= 0xff;
-    update_xy_flags(result);
+    uint8_t result = (uint8_t)(operand + 1);
+    z80_f = (uint8_t)((z80_f & F_C) | z80_sz53[result] |
+                      ((operand & 0x0f) == 0x0f ? F_H : 0) | (operand == 0x7f ? F_P : 0));
     return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_dec)(uint8_t operand) {
-    int result = operand - 1;
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = !(result & 0xff) ? 1 : 0;
-    flags.H = ((operand & 0x0f) == 0x00) ? 1 : 0;
-    flags.P = (operand == 0x80) ? 1 : 0;
-    flags.N = 1;
-    result &= 0xff;
-    update_xy_flags(result);
+    uint8_t result = (uint8_t)(operand - 1);
+    z80_f = (uint8_t)((z80_f & F_C) | z80_sz53[result] | F_N |
+                      ((operand & 0x0f) == 0x00 ? F_H : 0) | (operand == 0x80 ? F_P : 0));
     return result;
 }
 void PICOM8_Z80_FUNC(do_hl_add)(int operand) {
     int hl = l | (h << 8), result = hl + operand;
-    flags.N = 0;
-    flags.C = (result & 0x10000) ? 1 : 0;
-    flags.H = (((hl & 0x0fff) + (operand & 0x0fff)) & 0x1000) ? 1 : 0;
     l = result & 0xff;
-    h = (result & 0xff00) >> 8;
-    update_xy_flags(h);
+    h = (result >> 8) & 0xff;
+    z80_f = (uint8_t)((z80_f & (F_S | F_Z | F_P)) | ((result >> 16) & F_C) |
+                      ((((hl & 0x0fff) + (operand & 0x0fff)) >> 8) & F_H) | (h & (F_Y | F_X)));
 }
 void PICOM8_Z80_FUNC(do_hl_adc)(int operand) {
-    operand += flags.C;
+    operand += FGET(C);
     int hl = l | (h << 8), result = hl + operand;
-    flags.S = (result & 0x8000) ? 1 : 0;
-    flags.Z = !(result & 0xffff) ? 1 : 0;
-    flags.H = (((hl & 0x0fff) + (operand & 0x0fff)) & 0x1000) ? 1 : 0;
-    flags.P = ((hl & 0x8000) == (operand & 0x8000)) && ((result & 0x8000) != (hl & 0x8000)) ? 1 : 0;
-    flags.N = 0;
-    flags.C = (result & 0x10000) ? 1 : 0;
+    FSET(S, (result & 0x8000) ? 1 : 0);
+    FSET(Z, !(result & 0xffff) ? 1 : 0);
+    FSET(H, (((hl & 0x0fff) + (operand & 0x0fff)) & 0x1000) ? 1 : 0);
+    FSET(P, ((hl & 0x8000) == (operand & 0x8000)) && ((result & 0x8000) != (hl & 0x8000)) ? 1 : 0);
+    FSET(N, 0);
+    FSET(C, (result & 0x10000) ? 1 : 0);
     l = result & 0xff;
     h = (result >> 8) & 0xff;
     update_xy_flags(h);
 }
 void PICOM8_Z80_FUNC(do_hl_sbc)(int operand) {
-    operand += flags.C;
+    operand += FGET(C);
     int hl = l | (h << 8), result = hl - operand;
-    flags.S = (result & 0x8000) ? 1 : 0;
-    flags.Z = !(result & 0xffff) ? 1 : 0;
-    flags.H = (((hl & 0x0fff) - (operand & 0x0fff)) & 0x1000) ? 1 : 0;
-    flags.P = ((hl & 0x8000) != (operand & 0x8000)) && ((result & 0x8000) != (hl & 0x8000)) ? 1 : 0;
-    flags.N = 1;
-    flags.C = (result & 0x10000) ? 1 : 0;
+    FSET(S, (result & 0x8000) ? 1 : 0);
+    FSET(Z, !(result & 0xffff) ? 1 : 0);
+    FSET(H, (((hl & 0x0fff) - (operand & 0x0fff)) & 0x1000) ? 1 : 0);
+    FSET(P, ((hl & 0x8000) != (operand & 0x8000)) && ((result & 0x8000) != (hl & 0x8000)) ? 1 : 0);
+    FSET(N, 1);
+    FSET(C, (result & 0x10000) ? 1 : 0);
     l = result & 0xff;
     h = (result >> 8) & 0xff;
     update_xy_flags(h);
 }
 uint8_t PICOM8_Z80_FUNC(do_in)(int port) {
     int result = io_read(port);
-    flags.S = (result & 0x80) ? 1 : 0;
-    flags.Z = result ? 0 : 1;
-    flags.H = 0;
-    flags.P = get_parity(result) ? 1 : 0;
-    flags.N = 0;
+    FSET(S, (result & 0x80) ? 1 : 0);
+    FSET(Z, result ? 0 : 1);
+    FSET(H, 0);
+    FSET(P, get_parity(result) ? 1 : 0);
+    FSET(N, 0);
     update_xy_flags(result);
     return result;
 }
@@ -306,12 +234,12 @@ void PICOM8_Z80_FUNC(do_neg)(void) {
         a = get_signed_offset_byte(a);
         a = (-a) & 0xff;
     }
-    flags.S = (a & 0x80) ? 1 : 0;
-    flags.Z = !a ? 1 : 0;
-    flags.H = (((-a) & 0x0f) > 0) ? 1 : 0;
-    flags.P = (a == 0x80) ? 1 : 0;
-    flags.N = 1;
-    flags.C = a ? 1 : 0;
+    FSET(S, (a & 0x80) ? 1 : 0);
+    FSET(Z, !a ? 1 : 0);
+    FSET(H, (((-a) & 0x0f) > 0) ? 1 : 0);
+    FSET(P, (a == 0x80) ? 1 : 0);
+    FSET(N, 1);
+    FSET(C, a ? 1 : 0);
     update_xy_flags(a);
 }
 void PICOM8_Z80_FUNC(do_ldi)(void) {
@@ -323,41 +251,41 @@ void PICOM8_Z80_FUNC(do_ldi)(void) {
     l = result & 0xff; h = (result & 0xff00) >> 8;
     result = (c | (b << 8)) - 1;
     c = result & 0xff; b = (result & 0xff00) >> 8;
-    flags.H = 0;
-    flags.P = (c || b) ? 1 : 0;
-    flags.N = 0;
-    flags.Y = ((a + read_value) & 0x02) >> 1;
-    flags.X = ((a + read_value) & 0x08) >> 3;
+    FSET(H, 0);
+    FSET(P, (c || b) ? 1 : 0);
+    FSET(N, 0);
+    FSET(Y, ((a + read_value) & 0x02) >> 1);
+    FSET(X, ((a + read_value) & 0x08) >> 3);
 }
 void PICOM8_Z80_FUNC(do_cpi)(void) {
-    int temp_carry = flags.C;
+    int temp_carry = FGET(C);
     int read_value = mem_read(l | (h << 8));
     do_cp(read_value);
-    flags.C = temp_carry;
-    flags.Y = ((a - read_value - flags.H) & 0x02) >> 1;
-    flags.X = ((a - read_value - flags.H) & 0x08) >> 3;
+    FSET(C, temp_carry);
+    FSET(Y, ((a - read_value - FGET(H)) & 0x02) >> 1);
+    FSET(X, ((a - read_value - FGET(H)) & 0x08) >> 3);
     int result = (l | (h << 8)) + 1;
     l = result & 0xff; h = (result & 0xff00) >> 8;
     result = (c | (b << 8)) - 1;
     c = result & 0xff; b = (result & 0xff00) >> 8;
-    flags.P = result ? 1 : 0;
+    FSET(P, result ? 1 : 0);
 }
 void PICOM8_Z80_FUNC(do_ini)(void) {
     b = do_dec(b);
     mem_write(l | (h << 8), io_read((b << 8) | c));
     int result = (l | (h << 8)) + 1;
     l = result & 0xff; h = (result & 0xff00) >> 8;
-    flags.N = 1;
+    FSET(N, 1);
 }
 void PICOM8_Z80_FUNC(do_outi)(void) {
     z80_io_write((b << 8) | c, mem_read(l | (h << 8)));
     int result = (l | (h << 8)) + 1;
     l = result & 0xff; h = (result & 0xff00) >> 8;
     b = do_dec(b);
-    flags.N = 1;
+    FSET(N, 1);
 }
 void PICOM8_Z80_FUNC(do_ldd)(void) {
-    flags.N = 0; flags.H = 0;
+    FSET(N, 0); FSET(H, 0);
     int read_value = mem_read(l | (h << 8));
     mem_write(e | (d << 8), read_value);
     int result = (e | (d << 8)) - 1;
@@ -366,124 +294,82 @@ void PICOM8_Z80_FUNC(do_ldd)(void) {
     l = result & 0xff; h = (result & 0xff00) >> 8;
     result = (c | (b << 8)) - 1;
     c = result & 0xff; b = (result & 0xff00) >> 8;
-    flags.P = (c || b) ? 1 : 0;
-    flags.Y = ((a + read_value) & 0x02) >> 1;
-    flags.X = ((a + read_value) & 0x08) >> 3;
+    FSET(P, (c || b) ? 1 : 0);
+    FSET(Y, ((a + read_value) & 0x02) >> 1);
+    FSET(X, ((a + read_value) & 0x08) >> 3);
 }
 void PICOM8_Z80_FUNC(do_cpd)(void) {
-    int temp_carry = flags.C;
+    int temp_carry = FGET(C);
     int read_value = mem_read(l | (h << 8));
     do_cp(read_value);
-    flags.C = temp_carry;
-    flags.Y = ((a - read_value - flags.H) & 0x02) >> 1;
-    flags.X = ((a - read_value - flags.H) & 0x08) >> 3;
+    FSET(C, temp_carry);
+    FSET(Y, ((a - read_value - FGET(H)) & 0x02) >> 1);
+    FSET(X, ((a - read_value - FGET(H)) & 0x08) >> 3);
     int result = (l | (h << 8)) - 1;
     l = result & 0xff; h = (result & 0xff00) >> 8;
     result = (c | (b << 8)) - 1;
     c = result & 0xff; b = (result & 0xff00) >> 8;
-    flags.P = result ? 1 : 0;
+    FSET(P, result ? 1 : 0);
 }
 void PICOM8_Z80_FUNC(do_ind)(void) {
     b = do_dec(b);
     mem_write(l | (h << 8), io_read((b << 8) | c));
     int result = (l | (h << 8)) - 1;
     l = result & 0xff; h = (result & 0xff00) >> 8;
-    flags.N = 1;
+    FSET(N, 1);
 }
 void PICOM8_Z80_FUNC(do_outd)(void) {
     z80_io_write((b << 8) | c, mem_read(l | (h << 8)));
     int result = (l | (h << 8)) - 1;
     l = result & 0xff; h = (result & 0xff00) >> 8;
     b = do_dec(b);
-    flags.N = 1;
+    FSET(N, 1);
 }
 uint8_t PICOM8_Z80_FUNC(do_rlc)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    flags.C = (operand & 0x80) >> 7;
-    operand = ((operand << 1) | flags.C) & 0xff;
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)((operand << 1) | (operand >> 7));
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand >> 7));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_rrc)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    flags.C = operand & 1;
-    operand = ((operand >> 1) & 0x7f) | (flags.C << 7);
-    flags.Z = !(operand & 0xff) ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand & 0xff;
+    uint8_t result = (uint8_t)((operand >> 1) | (operand << 7));
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand & F_C));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_rl)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    int temp = flags.C;
-    flags.C = (operand & 0x80) >> 7;
-    operand = ((operand << 1) | temp) & 0xff;
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)((operand << 1) | (z80_f & F_C));
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand >> 7));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_rr)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    int temp = flags.C;
-    flags.C = operand & 1;
-    operand = ((operand >> 1) & 0x7f) | (temp << 7);
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)((operand >> 1) | ((z80_f & F_C) << 7));
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand & F_C));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_sla)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    flags.C = (operand & 0x80) >> 7;
-    operand = (operand << 1) & 0xff;
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)(operand << 1);
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand >> 7));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_sra)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    flags.C = operand & 1;
-    operand = ((operand >> 1) & 0x7f) | (operand & 0x80);
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)((operand >> 1) | (operand & 0x80));
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand & F_C));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_sll)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    flags.C = (operand & 0x80) >> 7;
-    operand = ((operand << 1) & 0xff) | 1;
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = (operand & 0x80) ? 1 : 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)((operand << 1) | 1);
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand >> 7));
+    return result;
 }
 uint8_t PICOM8_Z80_FUNC(do_srl)(uint8_t operand) {
-    flags.N = 0; flags.H = 0;
-    flags.C = operand & 1;
-    operand = (operand >> 1) & 0x7f;
-    flags.Z = !operand ? 1 : 0;
-    flags.P = get_parity(operand);
-    flags.S = 0;
-    update_xy_flags(operand);
-    return operand;
+    uint8_t result = (uint8_t)(operand >> 1);
+    z80_f = (uint8_t)(z80_sz53p[result] | (operand & F_C));
+    return result;
 }
 void PICOM8_Z80_FUNC(do_ix_add)(int operand) {
-    flags.N = 0;
+    FSET(N, 0);
     int result = ix + operand;
-    flags.C = (result & 0x10000) ? 1 : 0;
-    flags.H = (((ix & 0xfff) + (operand & 0xfff)) & 0x1000) ? 1 : 0;
+    FSET(C, (result & 0x10000) ? 1 : 0);
+    FSET(H, (((ix & 0xfff) + (operand & 0xfff)) & 0x1000) ? 1 : 0);
     update_xy_flags((result & 0xff00) >> 8);
     ix = result;
 }
@@ -563,81 +449,31 @@ static inline uint8_t cb_shift(int op, uint8_t value) {
     return do_srl(value);
 }
 
-static inline void decode_cb_instruction(int opcode) {
+// Too big to inline into the main switch; keep it in the overlay, not flash.
+static __attribute__((noinline)) void PICOM8_Z80_FUNC(decode_cb_instruction)(int opcode) {
     switch (opcode) {
         case 0x16: {                                      // RL (HL)
             uint16_t addr = (uint16_t)(l | (h << 8));
-            uint8_t value = mem_read(addr);
-            int old_carry = flags.C;
-            flags.N = 0;
-            flags.H = 0;
-            flags.C = (value & 0x80) >> 7;
-            value = (uint8_t)((value << 1) | old_carry);
-            flags.Z = value ? 0 : 1;
-            flags.P = get_parity(value);
-            flags.S = (value & 0x80) ? 1 : 0;
-            update_xy_flags(value);
-            mem_write(addr, value);
+            mem_write(addr, do_rl(mem_read(addr)));
             return;
         }
         case 0x1e: {                                      // RR (HL)
             uint16_t addr = (uint16_t)(l | (h << 8));
-            uint8_t value = mem_read(addr);
-            int old_carry = flags.C;
-            flags.N = 0;
-            flags.H = 0;
-            flags.C = value & 1;
-            value = (uint8_t)(((value >> 1) & 0x7f) | (old_carry << 7));
-            flags.Z = value ? 0 : 1;
-            flags.P = get_parity(value);
-            flags.S = (value & 0x80) ? 1 : 0;
-            update_xy_flags(value);
-            mem_write(addr, value);
+            mem_write(addr, do_rr(mem_read(addr)));
             return;
         }
         case 0x3e: {                                      // SRL (HL)
             uint16_t addr = (uint16_t)(l | (h << 8));
-            uint8_t value = mem_read(addr);
-            flags.N = 0;
-            flags.H = 0;
-            flags.C = value & 1;
-            value = (uint8_t)((value >> 1) & 0x7f);
-            flags.Z = value ? 0 : 1;
-            flags.P = get_parity(value);
-            flags.S = 0;
-            update_xy_flags(value);
-            mem_write(addr, value);
+            mem_write(addr, do_srl(mem_read(addr)));
             return;
         }
-        case 0x56: {                                      // BIT 2,(HL)
-            int value = mem_read(l | (h << 8));
-            flags.Z = (value & 0x04) ? 0 : 1;
-            flags.N = 0;
-            flags.H = 1;
-            flags.P = flags.Z;
-            flags.S = 0;
-            flags.Y = 0;
-            flags.X = 0;
+        case 0x56:                                        // BIT 2,(HL): X, Y = 0
+            z80_f = (uint8_t)((z80_f & F_C) | F_H |
+                              ((mem_read(l | (h << 8)) & 0x04) ? 0 : (F_Z | F_P)));
             return;
-        }
-        case 0x6f:                                        // BIT 5,A
-            flags.Z = (a & 0x20) ? 0 : 1;
-            flags.N = 0;
-            flags.H = 1;
-            flags.P = flags.Z;
-            flags.S = 0;
-            flags.Y = flags.Z ? 0 : 1;
-            flags.X = 0;
-            return;
-        case 0x7e: {                                      // BIT 7,(HL)
-            int value = mem_read(l | (h << 8));
-            flags.Z = (value & 0x80) ? 0 : 1;
-            flags.N = 0;
-            flags.H = 1;
-            flags.P = flags.Z;
-            flags.S = flags.Z ? 0 : 1;
-            flags.Y = 0;
-            flags.X = 0;
+        case 0x7e: {                                      // BIT 7,(HL): X, Y = 0
+            int value = mem_read(l | (h << 8)) & 0x80;
+            z80_f = (uint8_t)((z80_f & F_C) | F_H | value | (value ? 0 : (F_Z | F_P)));
             return;
         }
         case 0x96: {                                      // RES 2,(HL)
@@ -657,14 +493,10 @@ static inline void decode_cb_instruction(int opcode) {
         uint8_t value = cb_read_reg(reg_code);
         cb_write_reg(reg_code, cb_shift(bit_number, value));
     } else if (opcode < 0x80) {
-        int value = cb_read_reg(reg_code);
-        flags.Z = !(value & (1 << bit_number)) ? 1 : 0;
-        flags.N = 0;
-        flags.H = 1;
-        flags.P = flags.Z;
-        flags.S = ((bit_number == 7) && !flags.Z) ? 1 : 0;
-        flags.Y = ((bit_number == 5) && !flags.Z) ? 1 : 0;
-        flags.X = ((bit_number == 3) && !flags.Z) ? 1 : 0;
+        // S, Y, X: the tested bit itself when it is bit 7, 5 or 3.
+        int value = cb_read_reg(reg_code) & (1 << bit_number);
+        z80_f = (uint8_t)((z80_f & F_C) | F_H | (value & (F_S | F_Y | F_X)) |
+                          (value ? 0 : (F_Z | F_P)));
     } else if (opcode < 0xc0) {
         cb_write_reg(reg_code, (uint8_t)(cb_read_reg(reg_code) & ~(1 << bit_number)));
     } else {
@@ -771,130 +603,227 @@ static inline int is_fast_dd_instruction(int opcode) {
     }
 }
 
-void PICOM8_Z80_FUNC(decode_instruction)(int opcode) {
-    if (opcode == 0x76) {
-        halted = 1;
-        cycle_counter += cycle_counts[opcode];
-        return;
-    }
-    if (opcode >= 0x40 && opcode < 0x80) {
-        decode_ld_register(opcode);
-        cycle_counter += cycle_counts[opcode];
-        return;
-    }
-    if (opcode >= 0x80 && opcode < 0xc0) {
-        decode_alu_register(opcode);
-        cycle_counter += cycle_counts[opcode];
-        return;
-    }
-    if (opcode == 0x10) {
+// Shorthands for the main switch. PC points at the opcode; the caller adds
+// cycle_counts[opcode] and steps PC past the last byte read.
+#define HL (l | (h << 8))
+#define FETCH8() (pc = (pc + 1) & 0xffff, mem_read(pc))
+#define INC_PAIR(hi, lo) do { int v_ = ((lo) | ((hi) << 8)) + 1; lo = v_ & 0xff; hi = (v_ >> 8) & 0xff; } while (0)
+#define DEC_PAIR(hi, lo) do { int v_ = ((lo) | ((hi) << 8)) - 1; lo = v_ & 0xff; hi = (v_ >> 8) & 0xff; } while (0)
+#define CC_NZ (!(z80_f & F_Z))
+#define CC_Z  (z80_f & F_Z)
+#define CC_NC (!(z80_f & F_C))
+#define CC_C  (z80_f & F_C)
+#define CC_PO (!(z80_f & F_P))
+#define CC_PE (z80_f & F_P)
+#define CC_P  (!(z80_f & F_S))
+#define CC_M  (z80_f & F_S)
+
+// One instruction from its first opcode byte: every unprefixed opcode in one
+// switch (the rare ones through z80_exec_table), CB/ED/DD/FD on their paths.
+static inline __attribute__((always_inline)) void execute(int opcode) {
+    switch (opcode) {
+    case 0x00: break;                                       // NOP
+    case 0x76: halted = 1; break;                           // HALT
+    case 0x40 ... 0x75: case 0x77 ... 0x7f: decode_ld_register(opcode); break;
+    case 0x80 ... 0xbf: decode_alu_register(opcode); break;
+
+    // 8-bit loads with immediates and through BC/DE/(nn)
+    case 0x06: b = FETCH8(); break;
+    case 0x0e: c = FETCH8(); break;
+    case 0x16: d = FETCH8(); break;
+    case 0x1e: e = FETCH8(); break;
+    case 0x26: h = FETCH8(); break;
+    case 0x2e: l = FETCH8(); break;
+    case 0x36: { int v = FETCH8(); mem_write(HL, v); break; }
+    case 0x3e: a = FETCH8(); break;
+    case 0x02: mem_write(c | (b << 8), a); break;
+    case 0x12: mem_write(e | (d << 8), a); break;
+    case 0x0a: a = mem_read(c | (b << 8)); break;
+    case 0x1a: a = mem_read(e | (d << 8)); break;
+    case 0x32: { int lo = FETCH8(); int address = lo | (FETCH8() << 8);
+                 mem_write(address, a); break; }
+    case 0x3a: { int lo = FETCH8(); int address = lo | (FETCH8() << 8);
+                 a = mem_read(address); break; }
+
+    // 16-bit loads
+    case 0x01: c = FETCH8(); b = FETCH8(); break;
+    case 0x11: e = FETCH8(); d = FETCH8(); break;
+    case 0x21: l = FETCH8(); h = FETCH8(); break;
+    case 0x31: { int lo = FETCH8(); sp = lo | (FETCH8() << 8); break; }
+    case 0x22: { int lo = FETCH8(); int address = lo | (FETCH8() << 8);
+                 mem_write(address, l); mem_write((address + 1) & 0xffff, h); break; }
+    case 0x2a: { int lo = FETCH8(); int address = lo | (FETCH8() << 8);
+                 l = mem_read(address); h = mem_read((address + 1) & 0xffff); break; }
+    case 0xf9: sp = HL; break;
+    case 0xc1: { int v = pop_word(); c = v & 0xff; b = (v >> 8) & 0xff; break; }
+    case 0xd1: { int v = pop_word(); e = v & 0xff; d = (v >> 8) & 0xff; break; }
+    case 0xe1: { int v = pop_word(); l = v & 0xff; h = (v >> 8) & 0xff; break; }
+    case 0xf1: { int v = pop_word(); z80_f = (uint8_t)v; a = (v >> 8) & 0xff; break; }
+    case 0xc5: push_word(c | (b << 8)); break;
+    case 0xd5: push_word(e | (d << 8)); break;
+    case 0xe5: push_word(HL); break;
+    case 0xf5: push_word(z80_f | (a << 8)); break;
+    case 0xeb: { int t = d; d = h; h = t; t = e; e = l; l = t; break; }
+    case 0xe3: { int t = mem_read(sp); mem_write(sp, l); l = t;
+                 t = mem_read((sp + 1) & 0xffff); mem_write((sp + 1) & 0xffff, h); h = t; break; }
+
+    // 8-bit INC/DEC
+    case 0x04: b = do_inc(b); break;
+    case 0x0c: c = do_inc(c); break;
+    case 0x14: d = do_inc(d); break;
+    case 0x1c: e = do_inc(e); break;
+    case 0x24: h = do_inc(h); break;
+    case 0x2c: l = do_inc(l); break;
+    case 0x34: { int address = HL; mem_write(address, do_inc(mem_read(address))); break; }
+    case 0x3c: a = do_inc(a); break;
+    case 0x05: b = do_dec(b); break;
+    case 0x0d: c = do_dec(c); break;
+    case 0x15: d = do_dec(d); break;
+    case 0x1d: e = do_dec(e); break;
+    case 0x25: h = do_dec(h); break;
+    case 0x2d: l = do_dec(l); break;
+    case 0x35: { int address = HL; mem_write(address, do_dec(mem_read(address))); break; }
+    case 0x3d: a = do_dec(a); break;
+
+    // 16-bit arithmetic
+    case 0x03: INC_PAIR(b, c); break;
+    case 0x13: INC_PAIR(d, e); break;
+    case 0x23: INC_PAIR(h, l); break;
+    case 0x33: sp = (sp + 1) & 0xffff; break;
+    case 0x0b: DEC_PAIR(b, c); break;
+    case 0x1b: DEC_PAIR(d, e); break;
+    case 0x2b: DEC_PAIR(h, l); break;
+    case 0x3b: sp = (sp - 1) & 0xffff; break;
+    case 0x09: do_hl_add(c | (b << 8)); break;
+    case 0x19: do_hl_add(e | (d << 8)); break;
+    case 0x29: do_hl_add(HL); break;
+    case 0x39: do_hl_add(sp); break;
+
+    // ALU with an immediate
+    case 0xc6: do_add(FETCH8()); break;
+    case 0xce: do_adc(FETCH8()); break;
+    case 0xd6: do_sub(FETCH8()); break;
+    case 0xde: do_sbc(FETCH8()); break;
+    case 0xe6: do_and(FETCH8()); break;
+    case 0xee: do_xor(FETCH8()); break;
+    case 0xf6: do_or(FETCH8()); break;
+    case 0xfe: do_cp(FETCH8()); break;
+
+    // Jumps, calls, returns
+    case 0x10:                                              // DJNZ
         b = (b - 1) & 0xff;
         if (b != 0) {
             cycle_counter += 5;
-            uint8_t raw = mem_read((pc + 1) & 0xffff);
-            int offset = (raw & 0x80) ? (int)raw - 0x100 : (int)raw;
-            pc = (pc + offset + 1) & 0xffff;
+            pc = (pc + get_signed_offset_byte(mem_read((pc + 1) & 0xffff)) + 1) & 0xffff;
         } else {
             pc = (pc + 1) & 0xffff;
         }
-        cycle_counter += cycle_counts[opcode];
+        break;
+    case 0x18: pc = (pc + get_signed_offset_byte(mem_read((pc + 1) & 0xffff)) + 1) & 0xffff; break;
+    case 0x20: do_conditional_relative_jump(CC_NZ); break;
+    case 0x28: do_conditional_relative_jump(CC_Z); break;
+    case 0x30: do_conditional_relative_jump(CC_NC); break;
+    case 0x38: do_conditional_relative_jump(CC_C); break;
+    case 0xc3: pc = (mem_read((pc + 1) & 0xffff) | (mem_read((pc + 2) & 0xffff) << 8)) - 1;
+               pc &= 0xffff; break;
+    case 0xc2: do_conditional_absolute_jump(CC_NZ); break;
+    case 0xca: do_conditional_absolute_jump(CC_Z); break;
+    case 0xd2: do_conditional_absolute_jump(CC_NC); break;
+    case 0xda: do_conditional_absolute_jump(CC_C); break;
+    case 0xe2: do_conditional_absolute_jump(CC_PO); break;
+    case 0xea: do_conditional_absolute_jump(CC_PE); break;
+    case 0xf2: do_conditional_absolute_jump(CC_P); break;
+    case 0xfa: do_conditional_absolute_jump(CC_M); break;
+    case 0xe9: pc = (HL - 1) & 0xffff; break;
+    case 0xcd: push_word((pc + 3) & 0xffff);
+               pc = (mem_read((pc + 1) & 0xffff) | (mem_read((pc + 2) & 0xffff) << 8)) - 1;
+               pc &= 0xffff; break;
+    case 0xc4: do_conditional_call(CC_NZ); break;
+    case 0xcc: do_conditional_call(CC_Z); break;
+    case 0xd4: do_conditional_call(CC_NC); break;
+    case 0xdc: do_conditional_call(CC_C); break;
+    case 0xe4: do_conditional_call(CC_PO); break;
+    case 0xec: do_conditional_call(CC_PE); break;
+    case 0xf4: do_conditional_call(CC_P); break;
+    case 0xfc: do_conditional_call(CC_M); break;
+    case 0xc9: pc = (pop_word() - 1) & 0xffff; break;
+    case 0xc0: do_conditional_return(CC_NZ); break;
+    case 0xc8: do_conditional_return(CC_Z); break;
+    case 0xd0: do_conditional_return(CC_NC); break;
+    case 0xd8: do_conditional_return(CC_C); break;
+    case 0xe0: do_conditional_return(CC_PO); break;
+    case 0xe8: do_conditional_return(CC_PE); break;
+    case 0xf0: do_conditional_return(CC_P); break;
+    case 0xf8: do_conditional_return(CC_M); break;
+    case 0xc7: case 0xcf: case 0xd7: case 0xdf:
+    case 0xe7: case 0xef: case 0xf7: case 0xff: do_reset(opcode & 0x38); break;
+
+    // I/O and interrupts
+    case 0xd3: { int port = FETCH8(); z80_io_write((a << 8) | port, a); break; }
+    case 0xdb: { int port = FETCH8(); a = io_read((a << 8) | port); break; }
+    case 0xf3: do_delayed_di = 1; break;
+    case 0xfb: do_delayed_ei = 1; break;
+
+    // Prefixes: their own cycle tables, no base count.
+    case 0xcb: {
+        r = (r & 0x80) | (((r & 0x7f) + 1) & 0x7f);
+        int cb_opcode = FETCH8();
+#if PICOM8_Z80_OPCODE_HISTOGRAM
+        ++cb_opcode_histogram[cb_opcode & 0xff];
+#endif
+        decode_cb_instruction(cb_opcode);
+        cycle_counter += cycle_counts_cb[cb_opcode];
         return;
     }
-    if (opcode == 0xd3) {
-        pc = (pc + 1) & 0xffff;
-        z80_io_write((a << 8) | mem_read(pc), a);
-        cycle_counter += cycle_counts[opcode];
-        return;
+    case 0xed: {
+        int ed_opcode = mem_read((pc + 1) & 0xffff);
+        if (is_fast_ed_instruction(ed_opcode)) {
+            r = (r & 0x80) | (((r & 0x7f) + 1) & 0x7f);
+            pc = (pc + 1) & 0xffff;
+#if PICOM8_Z80_OPCODE_HISTOGRAM
+            ++ed_opcode_histogram[ed_opcode & 0xff];
+#endif
+            (void)decode_ed_instruction(ed_opcode);
+            return;
+        }
+        z80_exec_table(opcode);
+        break;
+    }
+    case 0xdd: {
+        int dd_opcode = mem_read((pc + 1) & 0xffff);
+        if (is_fast_dd_instruction(dd_opcode)) {
+            r = (r & 0x80) | (((r & 0x7f) + 1) & 0x7f);
+            pc = (pc + 1) & 0xffff;
+#if PICOM8_Z80_OPCODE_HISTOGRAM
+            ++dd_opcode_histogram[dd_opcode & 0xff];
+#endif
+            (void)decode_dd_instruction(dd_opcode);
+            return;
+        }
+        z80_exec_table(opcode);
+        break;
     }
 
-    int handled = 1;
-
-    switch (opcode) {
-        case 0x00: break;                                      // NOP
-        case 0x01: pc = (pc + 1) & 0xffff; c = mem_read(pc);
-                   pc = (pc + 1) & 0xffff; b = mem_read(pc); break;
-        case 0x0c: c = do_inc(c); break;
-        case 0x11: pc = (pc + 1) & 0xffff; e = mem_read(pc);
-                   pc = (pc + 1) & 0xffff; d = mem_read(pc); break;
-        case 0x13: { int result = (e | (d << 8)) + 1;
-                     e = result & 0xff; d = (result & 0xff00) >> 8; break; }
-        case 0x16: pc = (pc + 1) & 0xffff; d = mem_read(pc); break;
-        case 0x18: { int offset = get_signed_offset_byte(mem_read((pc + 1) & 0xffff));
-                     pc = (pc + offset + 1) & 0xffff; break; }
-        case 0x19: do_hl_add(e | (d << 8)); break;
-        case 0x1a: a = mem_read(e | (d << 8)); break;
-        case 0x20: do_conditional_relative_jump(!flags.Z); break;
-        case 0x21: pc = (pc + 1) & 0xffff; l = mem_read(pc);
-                   pc = (pc + 1) & 0xffff; h = mem_read(pc); break;
-        case 0x22: { pc = (pc + 1) & 0xffff; int address = mem_read(pc);
-                     pc = (pc + 1) & 0xffff; address |= mem_read(pc) << 8;
-                     mem_write(address, l);
-                     mem_write((address + 1) & 0xffff, h); break; }
-        case 0x23: { int result = (l | (h << 8)) + 1;
-                     l = result & 0xff; h = (result & 0xff00) >> 8; break; }
-        case 0x26: pc = (pc + 1) & 0xffff; h = mem_read(pc); break;
-        case 0x28: do_conditional_relative_jump(!!flags.Z); break;
-        case 0x2a: { pc = (pc + 1) & 0xffff; int address = mem_read(pc);
-                     pc = (pc + 1) & 0xffff; address |= mem_read(pc) << 8;
-                     l = mem_read(address);
-                     h = mem_read((address + 1) & 0xffff); break; }
-        case 0x2b: { int result = (l | (h << 8)) - 1;
-                     l = result & 0xff; h = (result & 0xff00) >> 8; break; }
-        case 0x30: do_conditional_relative_jump(!flags.C); break;
-        case 0x32: { pc = (pc + 1) & 0xffff; int address = mem_read(pc);
-                     pc = (pc + 1) & 0xffff; address |= mem_read(pc) << 8;
-                     mem_write(address, a); break; }
-        case 0x38: do_conditional_relative_jump(!!flags.C); break;
-        case 0x3a: { pc = (pc + 1) & 0xffff; int address = mem_read(pc);
-                     pc = (pc + 1) & 0xffff; address |= mem_read(pc) << 8;
-                     a = mem_read(address); break; }
-        case 0x3e: a = mem_read((pc + 1) & 0xffff); pc = (pc + 1) & 0xffff; break;
-        case 0xc0: do_conditional_return(!flags.Z); break;
-        case 0xc4: do_conditional_call(!flags.Z); break;
-        case 0xc5: push_word(c | (b << 8)); break;
-        case 0xc9: pc = (pop_word() - 1) & 0xffff; break;
-        case 0xcd: push_word((pc + 3) & 0xffff);
-                   pc = mem_read((pc + 1) & 0xffff) |
-                        (mem_read((pc + 2) & 0xffff) << 8);
-                   pc = (pc - 1) & 0xffff; break;
-        case 0xcc: do_conditional_call(!!flags.Z); break;
-        case 0xd0: do_conditional_return(!flags.C); break;
-        case 0xd1: { int result = pop_word();
-                     e = result & 0xff; d = (result & 0xff00) >> 8; break; }
-        case 0xd5: push_word(e | (d << 8)); break;
-        case 0xd6: pc = (pc + 1) & 0xffff; do_sub(mem_read(pc)); break;
-        case 0xe1: { int result = pop_word();
-                     l = result & 0xff; h = (result & 0xff00) >> 8; break; }
-        case 0xe3: { int temp = mem_read(sp);
-                     mem_write(sp, l);
-                     l = temp;
-                     temp = mem_read((sp + 1) & 0xffff);
-                     mem_write((sp + 1) & 0xffff, h);
-                     h = temp; break; }
-        case 0xe5: push_word(l | (h << 8)); break;
-        case 0xe6: pc = (pc + 1) & 0xffff; do_and(mem_read(pc)); break;
-        case 0xf1: { int result = pop_word();
-                     set_flags_register(result & 0xff);
-                     a = (result & 0xff00) >> 8; break; }
-        case 0xf5: push_word(get_flags_register() | (a << 8)); break;
-        case 0xf6: pc = (pc + 1) & 0xffff; do_or(mem_read(pc)); break;
-        case 0xfb: do_delayed_ei = 1; break;
-        default: handled = 0; break;
+    // Rare ones: EX AF,AF', EXX, rotates of A, DAA, CPL, SCF, CCF, FD prefix.
+    default: z80_exec_table(opcode); break;
     }
+    cycle_counter += cycle_counts[opcode];
+}
 
-    if (handled) {
-        cycle_counter += cycle_counts[opcode];
-        return;
-    }
-
-    instructions[opcode]();
+// IM0: the interrupting device puts one opcode on the bus. Runs once per
+// IM0 interrupt, so it stays in flash and out of the SRAM overlay.
+__attribute__((noinline)) void decode_instruction(int opcode) {
+    if (opcode == 0x76) halted = 1;
+    else if (opcode >= 0x40 && opcode < 0x80) decode_ld_register(opcode);
+    else if (opcode >= 0x80 && opcode < 0xc0) decode_alu_register(opcode);
+    else z80_exec_table(opcode);
     cycle_counter += cycle_counts[opcode];
 }
 
 // =====================================================================
-// Veřejné API
+// Veřejné API (reset, init and state access are rare: they stay in flash)
 // =====================================================================
-static void PICOM8_Z80_FUNC(reset_impl)(void) {
+static void reset_impl(void) {
     sp = 0xdff0; pc = 0x0000; a = 0x00; r = 0x00;
     set_flags_register(0);
     imode = 0; iff1 = 0; iff2 = 0;
@@ -919,71 +848,7 @@ int PICOM8_Z80_FUNC(z80_run_instruction)(void) {
         else if (opcode == 0xDD) ++frame_stats.dd_prefixes;
         else if (opcode == 0xFD) ++frame_stats.fd_prefixes;
 #endif
-        if (opcode == 0x00) {
-            cycle_counter += cycle_counts[0x00];
-        } else if (opcode == 0x76) {
-            // HALT leží uvnitř rozsahu 8bitových LD, ale LD (HL),(HL) není.
-            // Bez této větve by rychlá cesta místo zastavení CPU zapsala
-            // bajt zpět na (HL) a program by pokračoval dál.
-            halted = 1;
-            cycle_counter += cycle_counts[0x76];
-        } else if (opcode >= 0x40 && opcode < 0x80) {
-            decode_ld_register(opcode);
-            cycle_counter += cycle_counts[opcode];
-        } else if (opcode >= 0x80 && opcode < 0xc0) {
-            decode_alu_register(opcode);
-            cycle_counter += cycle_counts[opcode];
-        } else if (opcode == 0x10) {
-            b = (b - 1) & 0xff;
-            if (b != 0) {
-                cycle_counter += 5;
-                uint8_t raw = mem_read((pc + 1) & 0xffff);
-                int offset = (raw & 0x80) ? (int)raw - 0x100 : (int)raw;
-                pc = (pc + offset + 1) & 0xffff;
-            } else {
-                pc = (pc + 1) & 0xffff;
-            }
-            cycle_counter += cycle_counts[0x10];
-        } else if (opcode == 0xd3) {
-            pc = (pc + 1) & 0xffff;
-            z80_io_write((a << 8) | mem_read(pc), a);
-            cycle_counter += cycle_counts[0xd3];
-        } else if (opcode == 0xcb) {
-            r = (r & 0x80) | (((r & 0x7f) + 1) & 0x7f);
-            pc = (pc + 1) & 0xffff;
-            int cb_opcode = mem_read(pc);
-#if PICOM8_Z80_OPCODE_HISTOGRAM
-            ++cb_opcode_histogram[cb_opcode & 0xff];
-#endif
-            decode_cb_instruction(cb_opcode);
-            cycle_counter += cycle_counts_cb[cb_opcode];
-        } else if (opcode == 0xed) {
-            int ed_opcode = mem_read((pc + 1) & 0xffff);
-            if (is_fast_ed_instruction(ed_opcode)) {
-                r = (r & 0x80) | (((r & 0x7f) + 1) & 0x7f);
-                pc = (pc + 1) & 0xffff;
-#if PICOM8_Z80_OPCODE_HISTOGRAM
-                ++ed_opcode_histogram[ed_opcode & 0xff];
-#endif
-                (void)decode_ed_instruction(ed_opcode);
-            } else {
-                decode_instruction(opcode);
-            }
-        } else if (opcode == 0xdd) {
-            int dd_opcode = mem_read((pc + 1) & 0xffff);
-            if (is_fast_dd_instruction(dd_opcode)) {
-                r = (r & 0x80) | (((r & 0x7f) + 1) & 0x7f);
-                pc = (pc + 1) & 0xffff;
-#if PICOM8_Z80_OPCODE_HISTOGRAM
-                ++dd_opcode_histogram[dd_opcode & 0xff];
-#endif
-                (void)decode_dd_instruction(dd_opcode);
-            } else {
-                decode_instruction(opcode);
-            }
-        } else {
-            decode_instruction(opcode);
-        }
+        execute(opcode);
         pc = (pc + 1) & 0xffff;
         if (doing_delayed_di) { iff1 = 0; iff2 = 0; }
         else if (doing_delayed_ei) { iff1 = 1; iff2 = 1; }
@@ -1031,21 +896,25 @@ void PICOM8_Z80_FUNC(z80_interrupt)(int non_maskable, int data) {
     }
 }
 
-void PICOM8_Z80_FUNC(z80_reset)(void) { reset_impl(); }
+void z80_reset(void) { reset_impl(); }
 
-void PICOM8_Z80_FUNC(z80_init)(uint8_t (*mr)(uint16_t), void (*mw)(uint16_t, uint8_t),
+void z80_init(uint8_t (*mr)(uint16_t), void (*mw)(uint16_t, uint8_t),
               uint8_t (*ir)(uint16_t), void (*iw)(uint16_t, uint8_t)) {
     mem_read = mr; mem_write = mw; io_read = ir; io_write = iw;
     io_write_fast = 0;
+    for (int v = 0; v < 256; ++v) {
+        z80_sz53[v] = (uint8_t)((v & (F_S | F_Y | F_X)) | (v ? 0 : F_Z));
+        z80_sz53p[v] = (uint8_t)(z80_sz53[v] | (get_parity(v) ? F_P : 0));
+    }
     z80_init_tables();
     reset_impl();
 }
 
-void PICOM8_Z80_FUNC(z80_set_fast_io_write)(z80_fast_io_write_t fast_write) {
+void z80_set_fast_io_write(z80_fast_io_write_t fast_write) {
     io_write_fast = fast_write;
 }
 
-void PICOM8_Z80_FUNC(z80_get_state)(z80_state_t *s) {
+void z80_get_state(z80_state_t *s) {
     s->a=a; s->b=b; s->c=c; s->d=d; s->e=e; s->h=h; s->l=l;
     s->f = get_flags_register();
     s->a_prime=a_prime; s->b_prime=b_prime; s->c_prime=c_prime;
@@ -1054,7 +923,7 @@ void PICOM8_Z80_FUNC(z80_get_state)(z80_state_t *s) {
     s->ix=ix; s->iy=iy; s->i=i; s->r=r; s->sp=sp; s->pc=pc;
     s->imode=imode; s->iff1=iff1; s->iff2=iff2; s->halted=halted;
 }
-void PICOM8_Z80_FUNC(z80_set_state)(const z80_state_t *s) {
+void z80_set_state(const z80_state_t *s) {
     a=s->a; b=s->b; c=s->c; d=s->d; e=s->e; h=s->h; l=s->l;
     set_flags_register(s->f);
     a_prime=s->a_prime; b_prime=s->b_prime; c_prime=s->c_prime;
@@ -1084,7 +953,7 @@ void z80_set_snapshot_state(const z80_snapshot_state_t *s) {
 int PICOM8_Z80_FUNC(z80_get_pc)(void) { return pc; }
 int PICOM8_Z80_FUNC(z80_get_iff1)(void) { return iff1; }
 int PICOM8_Z80_FUNC(z80_pending_delayed_ei)(void) { return do_delayed_ei; }
-void PICOM8_Z80_FUNC(z80_take_frame_stats)(z80_frame_stats_t *s) {
+void z80_take_frame_stats(z80_frame_stats_t *s) {
 #if PICOM8_Z80_COLLECT_FRAME_STATS
     *s = frame_stats;
     memset(&frame_stats, 0, sizeof(frame_stats));

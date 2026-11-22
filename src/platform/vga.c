@@ -77,7 +77,16 @@ static uint8_t black_line[VGA_FB_W] __attribute__((aligned(4)));
 static PIO  pio   = VGA_PIO;
 static uint sm_hs = 0, sm_vs = 1, sm_rgb = 2;
 static uint off_rgb;
-static int  dma_ch = -1;
+static int  dma_ch = -1;            // framebuffer row
+// Side margins in the machine's border colour. When the scaled window
+// leaves room (3x: 320 -> 960 of 1024), every scanline is three chained
+// transfers: left margin, framebuffer row, right margin. The PIO program
+// stays unchanged and only clocks out a wider line; its 30 slots are full.
+static int  dma_left = -1, dma_right = -1;
+#define VGA_MARGIN_WORDS 2u         // 8 source pixels per side
+static uint16_t margin_words;       // 0 or VGA_MARGIN_WORDS for this window
+static volatile uint32_t border_word;   // four border pixels, read by DMA
+static uint8_t  border_color;       // machine border, black during menus
 static volatile uint32_t scanline;      // 0..767, řádek právě armovaný do DMA
 static volatile uint32_t frame_count;
 static volatile int suspended;
@@ -112,6 +121,23 @@ static inline const uint8_t *scanline_ptr(uint32_t y) {
     return (src_line == SVGA_BLACK_ROW) ? black_line : &fb[src_line][win_x];
 }
 
+// Pixels clocked out per line: the window plus the border margins.
+static uint16_t scan_width(void) {
+    return (uint16_t)(win_w + 8u * margin_words);
+}
+
+static int irq_channel(void) { return margin_words ? dma_right : dma_ch; }
+
+static void update_margins(void) {
+    margin_words = (uint32_t)(win_w + 8u * VGA_MARGIN_WORDS) * win_scale <= VGA_H_ACTIVE
+        ? VGA_MARGIN_WORDS : 0u;
+}
+
+static void update_border_word(void) {
+    uint8_t c = menu_view ? 0u : border_color;
+    border_word = 0x01010101u * c;
+}
+
 // Který řádek framebufferu se objeví na kterém řádku SVGA.
 static void build_line_map(void) {
     mapped_scanlines = scanlines_active();
@@ -121,13 +147,34 @@ static void build_line_map(void) {
 
 static void prime_rgb(void) {
     vga_prime_rgb_registers(pio, sm_rgb, off_rgb,
-                            vga_rgb_delay_loops(win_w, win_scale), win_w);
+                            vga_rgb_delay_loops(scan_width(), win_scale),
+                            scan_width());
+}
+
+// Load one line into the channels without starting them.
+// Scanline gaps (black rows) keep black margins too.
+static const uint32_t black_word = 0;
+
+static inline void __not_in_flash_func(load_line)(uint32_t y) {
+    const uint8_t *row = scanline_ptr(y);
+    dma_channel_set_trans_count(dma_ch, win_words, false);
+    dma_channel_set_read_addr(dma_ch, row, false);
+    if (margin_words) {
+        const volatile uint32_t *margin = row == black_line ? &black_word : &border_word;
+        dma_channel_set_trans_count(dma_left, margin_words, false);
+        dma_channel_set_read_addr(dma_left, margin, false);
+        dma_channel_set_trans_count(dma_right, margin_words, false);
+        dma_channel_set_read_addr(dma_right, margin, false);
+    }
+}
+
+static inline void __not_in_flash_func(start_line)(void) {
+    dma_channel_start(margin_words ? dma_left : dma_ch);
 }
 
 static void arm_dma_first_line(void) {
     scanline = 0;
-    dma_channel_set_trans_count(dma_ch, win_words, false);
-    dma_channel_set_read_addr(dma_ch, scanline_ptr(0), false);
+    load_line(0);
 }
 
 static void set_pixel_clock(pio_sm_config *c) {
@@ -140,13 +187,13 @@ static void set_pixel_clock(pio_sm_config *c) {
 // DMA obsluha — srdce generátoru. Běží z RAM (žádné XIP stally z flash).
 // ---------------------------------------------------------------------
 static void __not_in_flash_func(dma_handler)(void) {
-    dma_hw->ints0 = 1u << dma_ch;            // potvrdit IRQ
+    dma_hw->ints0 = 1u << irq_channel();     // potvrdit IRQ
     if (++scanline >= VGA_V_ACTIVE) {        // konec aktivní části -> zpět
         scanline = 0;
         ++frame_count;
     }
-    dma_channel_set_trans_count(dma_ch, win_words, false);
-    dma_channel_set_read_addr(dma_ch, scanline_ptr(scanline), true);
+    load_line(scanline);
+    start_line();
 }
 
 // ---------------------------------------------------------------------
@@ -162,7 +209,7 @@ static void vga_start(void) {
     uint off_vs  = pio_add_program(pio, &vsync_program);
     off_rgb = pio_add_program(pio, &RGB_PROGRAM);
     pio->instr_mem[off_rgb + 5] = pio_encode_mov(pio_x, pio_y) |
-        pio_encode_delay(vga_rgb_delay_fine(win_w, win_scale));
+        pio_encode_delay(vga_rgb_delay_fine(scan_width(), win_scale));
     pio->instr_mem[off_rgb + 6] = pio_encode_out(pio_pins, PIN_RGB_COUNT) |
         pio_encode_delay(win_scale - (PIN_RGB_COUNT == 6 ? 3u : 2u));
 
@@ -207,28 +254,56 @@ static void vga_start(void) {
     prime_rgb();
 
     // --- DMA: fb -> rgb TX FIFO, jeden řádek na přenos ---
+    // With margins: left -> row -> right, chained; IRQ after the last one.
+    const uint dreq = pio_get_dreq(pio, sm_rgb, true);
     dma_channel_config dc = dma_channel_get_default_config(dma_ch);
     channel_config_set_transfer_data_size(&dc, DMA_SIZE_32);
     channel_config_set_read_increment(&dc, true);
     channel_config_set_write_increment(&dc, false);
-    channel_config_set_dreq(&dc, pio_get_dreq(pio, sm_rgb, true));
+    channel_config_set_dreq(&dc, dreq);
+    if (margin_words) channel_config_set_chain_to(&dc, dma_right);
     dma_channel_configure(dma_ch, &dc, &pio->txf[sm_rgb],
                           scanline_ptr(0), win_words, false);
-    dma_channel_set_irq0_enabled(dma_ch, true);
+    dma_channel_set_irq0_enabled(dma_ch, !margin_words);
+
+    dma_channel_config mc = dma_channel_get_default_config(dma_left);
+    channel_config_set_transfer_data_size(&mc, DMA_SIZE_32);
+    channel_config_set_read_increment(&mc, false);
+    channel_config_set_write_increment(&mc, false);
+    channel_config_set_dreq(&mc, dreq);
+    channel_config_set_chain_to(&mc, dma_ch);
+    dma_channel_configure(dma_left, &mc, &pio->txf[sm_rgb],
+                          &border_word, VGA_MARGIN_WORDS, false);
+    dma_channel_set_irq0_enabled(dma_left, false);
+    mc = dma_channel_get_default_config(dma_right);
+    channel_config_set_transfer_data_size(&mc, DMA_SIZE_32);
+    channel_config_set_read_increment(&mc, false);
+    channel_config_set_write_increment(&mc, false);
+    channel_config_set_dreq(&mc, dreq);
+    dma_channel_configure(dma_right, &mc, &pio->txf[sm_rgb],
+                          &border_word, VGA_MARGIN_WORDS, false);
+    dma_channel_set_irq0_enabled(dma_right, margin_words != 0);
 
     // --- start: naplnit FIFO prvním řádkem, pak SM současně ---
     arm_dma_first_line();
-    dma_channel_start(dma_ch);
+    start_line();
     suspended = 0;
     pio_enable_sm_mask_in_sync(pio,
         (1u << sm_hs) | (1u << sm_vs) | (1u << sm_rgb));
 }
 
+// Aborting a chained channel may trigger its successor (RP2040-E13), so
+// interrupts go off first and the chain is aborted in its own order.
+static void stop_dma(void) {
+    const int ch[3] = { dma_left, dma_ch, dma_right };
+    for (int i = 0; i < 3; ++i) dma_channel_set_irq0_enabled(ch[i], false);
+    for (int i = 0; i < 3; ++i) dma_channel_abort(ch[i]);
+    for (int i = 0; i < 3; ++i) dma_hw->ints0 = 1u << ch[i];
+}
+
 static void vga_stop(void) {
     irq_set_enabled(DMA_IRQ_0, false);
-    dma_channel_set_irq0_enabled(dma_ch, false);
-    dma_channel_abort(dma_ch);
-    dma_hw->ints0 = 1u << dma_ch;
+    stop_dma();
 
     uint32_t sm_mask = (1u << sm_hs) | (1u << sm_vs) | (1u << sm_rgb);
     pio_set_sm_mask_enabled(pio, sm_mask, false);
@@ -239,6 +314,7 @@ static void vga_stop(void) {
 // ---------------------------------------------------------------------
 void vga_init(vga_scale_t scale) {
     (void)scale;
+    update_margins();
     build_line_map();
 
     // --- piny patří PIO ---
@@ -258,6 +334,8 @@ void vga_init(vga_scale_t scale) {
 
     scale_mode = VGA_SCALE_FULL;
     dma_ch = dma_claim_unused_channel(true);
+    dma_left = dma_claim_unused_channel(true);
+    dma_right = dma_claim_unused_channel(true);
 
     irq_set_exclusive_handler(DMA_IRQ_0, dma_handler);
     irq_set_priority(DMA_IRQ_0, PICOM8_VGA_DMA_IRQ_PRIORITY);
@@ -293,6 +371,7 @@ static void apply_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
     win_h = h;
     win_scale = scale;
     win_words = (uint16_t)(w / 4u);
+    update_margins();
     build_line_map();
 
     // Restore pixel timing, centering and DMA width as one stopped update.
@@ -313,11 +392,13 @@ void vga_menu_view(int active) {
         saved_h = win_h;
         saved_scale = win_scale;
         menu_view = 1;
+        update_border_word();
         apply_window(0, 0, VGA_FB_W, VGA_FB_H, VGA_DEFAULT_SCALE);
         return;
     }
     if (!menu_view) return;
     menu_view = 0;
+    update_border_word();
     apply_window(saved_x, saved_y, saved_w, saved_h, saved_scale);
 }
 
@@ -363,10 +444,8 @@ void vga_suspend(void) {
     gpio_set_function_masked(rgb_mask, GPIO_FUNC_SIO);
 
     irq_set_enabled(DMA_IRQ_0, false);
-    dma_channel_set_irq0_enabled(dma_ch, false);
     pio_sm_set_enabled(pio, sm_rgb, false);
-    dma_channel_abort(dma_ch);
-    dma_hw->ints0 = 1u << dma_ch;
+    stop_dma();
     pio_sm_clear_fifos(pio, sm_rgb);
     pio_sm_restart(pio, sm_rgb);
     suspended = 1;
@@ -384,9 +463,9 @@ void vga_resume(void) {
     pio_interrupt_clear(pio, 1);
 
     const uint32_t rgb_mask = PIN_RGB_MASK;
-    dma_channel_set_irq0_enabled(dma_ch, true);
+    dma_channel_set_irq0_enabled(irq_channel(), true);
     irq_set_enabled(DMA_IRQ_0, true);
-    dma_channel_start(dma_ch);
+    start_line();
     gpio_set_function_masked(rgb_mask, GPIO_FUNC_PIO0);
     pio_sm_set_enabled(pio, sm_rgb, true);
     suspended = 0;
@@ -397,6 +476,12 @@ void vga_resync(void) {
     vga_stop();
     vga_start();
     irq_set_enabled(DMA_IRQ_0, true);
+}
+
+void vga_set_border(uint8_t color) {
+    if (color == border_color) return;
+    border_color = color;
+    update_border_word();
 }
 
 uint8_t (*vga_framebuffer(void))[VGA_FB_W] { return fb; }

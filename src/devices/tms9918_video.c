@@ -35,24 +35,26 @@ static void tms9918_capture(void *dst) {
 }
 
 // Core 1: 320x240 obrazu VDP doprostřed framebufferu, zbytek border.
+// Rows go through video_row_begin/end so the shared cassette overlay is
+// composed before a row reaches the live framebuffer.
 static void tms9918_render(const void *snapshot, uint8_t *fb, unsigned pitch) {
     (void)snapshot;
+    static uint8_t scratch[FB_W];
     tms9918_t *v = live_vdp;
     if (!v) return;
 
-    vdp_begin_frame(v);
-    for (int y = 0; y < VDP_SCREEN_H; ++y)
-        vdp_render_screen_line_rgb222(v, y,
-                                      fb + (size_t)(SCREEN_Y0 + y) * pitch);
-    vdp_end_frame(v);
-
     // Okraje nad a pod obrazem VDP mají barvu borderu, ne černou.
     uint8_t border = vdp_palette_rgb222[v->regs[7] & 0x0F];
-    for (int y = 0; y < SCREEN_Y0; ++y) {
-        memset(fb + (size_t)y * pitch, border, FB_W);
-        memset(fb + (size_t)(SCREEN_Y0 + VDP_SCREEN_H + y) * pitch, border,
-               FB_W);
+    vdp_begin_frame(v);
+    for (int y = 0; y < FB_H; ++y) {
+        uint8_t *live = fb + (size_t)y * pitch;
+        uint8_t *row = video_row_begin((unsigned)y, live, scratch);
+        int vy = y - SCREEN_Y0;
+        if (vy < 0 || vy >= VDP_SCREEN_H) memset(row, border, FB_W);
+        else vdp_render_screen_line_rgb222(v, vy, row);
+        video_row_end((unsigned)y, live, row, FB_W);
     }
+    vdp_end_frame(v);
 }
 
 static uint8_t tms9918_border_color(void) {

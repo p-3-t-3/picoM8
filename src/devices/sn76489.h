@@ -37,6 +37,10 @@ void sn76489_pmd85_advance(uint32_t tstates);
 /* CPU-timed fixed-frequency machine beeper (for example ANK-1). */
 void sn76489_beeper_reset(uint32_t cpu_hz, uint32_t tone_hz);
 void sn76489_beeper_advance(uint8_t active, uint32_t tstates);
+// Change the beeper pitch at an instruction boundary (MZ-800 8253 OUT0).
+void sn76489_beeper_set_tone(uint32_t tone_hz);
+// Input clock in Hz (default SN76489_CLOCK_HZ); 0 restores the default.
+void sn76489_set_clock(uint32_t clock_hz);
 
 #if PICOM8_AUDIO_BATCH
 typedef struct {

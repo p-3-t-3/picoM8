@@ -4,6 +4,17 @@ Základní funkce všech čtyř původních strojů jsou ověřené na Picu: sta
 klávesnice, runtime menu, výběr souborů ze SD, obraz, zvuk a reset.
 Následující seznam popisuje otevřená omezení a další vývoj.
 
+## Sharp MZ-800 hardware verification and phase 2
+
+- Phase 1 (see [Sharp MZ-800](mz800.md)) passes the host test with the real
+  ROMs and matches the webulator on its tapes. Verified on Pico: tape
+  loading in all three modes (okamžité, zrychlený běh, vypnuto). Still to
+  validate: speed at 3.547 MHz, keyboard, SN76489 and 8253 sound pitch, SW1
+  switching, and the RGB222/RGB332 palettes.
+- Phase 2: a 640-pixel scanout for 640×200 (today squeezed to 320), then
+  the 32 kB VRAM expansion if RAM allows.
+- Follow-up: joystick, ESNAP snapshots, tape recording.
+
 ## SAPI-1 hardware verification and follow-up
 
 - Initial SAPI-1 support includes editable slots, ZPS-1/ZPS-2 presets,

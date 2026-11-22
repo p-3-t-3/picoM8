@@ -106,6 +106,10 @@ void vga_resync(void);
 // akceptovaný — dvojitý buffer se do RAM RP2040 vedle emulátoru nevejde).
 uint8_t (*vga_framebuffer(void))[VGA_FB_W];
 
+// Border colour of the side margins the scaled window leaves free (3x:
+// 32 px left and right). Render core, once per frame; menus show black.
+void vga_set_border(uint8_t color);
+
 // Vyplní celý framebuffer jednou barvou (VGA_RGB()).
 void vga_clear(uint8_t color);
 

@@ -9,6 +9,7 @@ extern const machine_iface_t pmd85_machine;
 extern const machine_iface_t sordm5_machine;
 extern const machine_iface_t msx1_machine;
 extern const machine_iface_t sapi1_machine;
+extern const machine_iface_t mz800_machine;
 
 const machine_iface_t *const machine_list[] = {
     &ondra_machine,
@@ -16,6 +17,7 @@ const machine_iface_t *const machine_list[] = {
     &sordm5_machine,
     &msx1_machine,
     &sapi1_machine,
+    &mz800_machine,
 };
 
 const int machine_count = (int)(sizeof machine_list / sizeof machine_list[0]);

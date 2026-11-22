@@ -1,7 +1,7 @@
 # picoM8
 
 Jedna deska, mnoho emulovaných osmibitů:
-Ondra SPO 186, PMD 85, SORD M5, MSX1, SAPI-1 a další budou přibývat.
+Ondra SPO 186, PMD 85, SORD M5, MSX1, SAPI-1, Sharp MZ-800 a další budou přibývat.
 Procesory, paměti, cartridge, zvukové čipy, obrazové procesory, periferie,
 obrazová pipeline a menu jsou sdílené "součástky";
 každý stroj definuje jejich propojení. Firmware běží na RP2040 s VGA
@@ -10,7 +10,8 @@ nebo na Raspberry Pi s HDMI či RGB222 VGA
 
 Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,
-PMD 85 (85-1/2/2A/3), SORD M5, MSX1 a SAPI-1) a teprve vybraný stroj se spustí.
+PMD 85 (85-1/2/2A/3), SORD M5, MSX1, SAPI-1 a Sharp MZ-800) a teprve vybraný
+stroj se spustí.
 Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
 naposledy vybraný stroj zůstává předvolený.
 
@@ -24,6 +25,9 @@ naposledy vybraný stroj zůstává předvolený.
 - SAPI-1: ZPS-1/MicroBASIC 2.4, ZPS-2/MIKOS and minimal JPR-1 presets;
   eight configurable slots, ANK-1/Consul keyboards, AND-1 display and DSM-1
   `.s1t` cassette loading. See [SAPI-1 setup and controls](docs/sapi1.md).
+- Sharp MZ-800 (phase 1): MZ-800 and MZ-700 modes via SW1, GDG 320x200 /
+  4 colours and MZ-700 text, SN76489 and 8253 sound, `.mzf` cassettes from
+  `/mz800/tapes` with instant load or tape turbo. See [Sharp MZ-800](docs/mz800.md).
 
 - kontrakt procesoru `src/cpu/cpu.h`, Z80 i i8080 pod ním;
 - obrazová pipeline snapshot → Core 1 (`src/core/video.*`);
@@ -62,7 +66,7 @@ naposledy vybraný stroj zůstává předvolený.
 Co ještě chybí, je v [docs/roadmap.md](docs/roadmap.md).
 
 Mounted cassettes have a shared top-right overlay: a cassette icon followed
-by `filename: 42%`. Ondra, PMD 85 and SAPI-1 use their actual consumed tape
+by `filename: 42%`. Ondra, PMD 85, SAPI-1 and Sharp MZ-800 use their actual consumed tape
 position, including rewind and completion. See [cassette overlay](docs/tape-overlay.md).
 
 ## Struktura
@@ -153,6 +157,9 @@ At the existing 240 MHz system clock, the shared PIO divider gives a
 calculated 65.015873 MHz pixel clock and 60.0185 Hz refresh. USB PIO keeps
 its existing system clock and resources. The framebuffer remains 320x256.
 The full machine/menu view is 3x (960x768, with 32-pixel side margins).
+The margins show the machine's border colour, as on the Pi: chained DMA
+adds 8 border pixels on each side of every row (3x: 24 output pixels,
+the outer 8 stay black); menus and scanline gaps keep them black.
 MSX1 and SORD M5 can switch between that bordered view and 4x zoom, which
 fills 1024x768 with their 256x192 active picture. Pi HDMI and RGB222 VGA
 use the same XGA resolution and 3x/4x views, configured through firmware
@@ -293,13 +300,14 @@ machine reset, but restarting/power cycling the device restores Off.
 All machines share the same menu rules:
 
 - After choosing a computer, its setup screens (PMD model, SAPI-1 setup,
-  Ondra EPROM pair, MSX1 BIOS and cartridge, SORD M5 monitor and cartridge)
+  Ondra EPROM pair, MSX1 BIOS and cartridge, SORD M5 monitor and cartridge,
+  MZ-800 switch SW1)
   wait for Enter; nothing starts by itself. Esc returns to the computer list.
 - The last computer and each computer's last setup choice are remembered on
   the SD card (`/picom8/settings.cfg`; SAPI-1 keeps `/sapi1/setup.cfg`) and
   preselected after a reboot or power cycle.
 - In the Scroll Lock menu, choices that need a reset or reload (model, ROMs,
-  cartridges, BIN, SAPI-1 boards) are collected and take effect on
+  cartridges, BIN, SAPI-1 boards, MZ-800 SW1) are collected and take effect on
   **Použít změny**; its detail shows `beze změn`, `bez resetu` or `s resetem`.
   Leaving the menu with Esc discards them. Tape, snapshot and display
   options (Obraz, Zvětšení, Video, Scanlines) act immediately.

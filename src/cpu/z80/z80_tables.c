@@ -49,11 +49,10 @@ static void PICOM8_Z80_FUNC(i_07)(void)
    //  more general Z80-specific RLC instruction.
    // Specifially, RLCA is a version of RLC A that affects fewer flags.
    // The same applies to RRCA, RLA, and RRA.
-   int temp_s = flags.S, temp_z = flags.Z, temp_p = flags.P;
+   // RLC A, but S, Z and P stay.
+   uint8_t keep = z80_f & (F_S | F_Z | F_P);
    a = do_rlc(a);
-   flags.S = temp_s;
-   flags.Z = temp_z;
-   flags.P = temp_p;
+   z80_f = (uint8_t)((z80_f & ~(F_S | F_Z | F_P)) | keep);
 }
 
 static void PICOM8_Z80_FUNC(i_08)(void)
@@ -103,11 +102,9 @@ static void PICOM8_Z80_FUNC(i_0e)(void)
 
 static void PICOM8_Z80_FUNC(i_0f)(void)
 {
-   int temp_s = flags.S, temp_z = flags.Z, temp_p = flags.P;
+   uint8_t keep = z80_f & (F_S | F_Z | F_P);
    a = do_rrc(a);
-   flags.S = temp_s;
-   flags.Z = temp_z;
-   flags.P = temp_p;
+   z80_f = (uint8_t)((z80_f & ~(F_S | F_Z | F_P)) | keep);
 }
 
 static void PICOM8_Z80_FUNC(i_10)(void)
@@ -155,11 +152,9 @@ static void PICOM8_Z80_FUNC(i_16)(void)
 
 static void PICOM8_Z80_FUNC(i_17)(void)
 {
-   int temp_s = flags.S, temp_z = flags.Z, temp_p = flags.P;
+   uint8_t keep = z80_f & (F_S | F_Z | F_P);
    a = do_rl(a);
-   flags.S = temp_s;
-   flags.Z = temp_z;
-   flags.P = temp_p;
+   z80_f = (uint8_t)((z80_f & ~(F_S | F_Z | F_P)) | keep);
 }
 
 static void PICOM8_Z80_FUNC(i_18)(void)
@@ -204,16 +199,14 @@ static void PICOM8_Z80_FUNC(i_1e)(void)
 
 static void PICOM8_Z80_FUNC(i_1f)(void)
 {
-   int temp_s = flags.S, temp_z = flags.Z, temp_p = flags.P;
+   uint8_t keep = z80_f & (F_S | F_Z | F_P);
    a = do_rr(a);
-   flags.S = temp_s;
-   flags.Z = temp_z;
-   flags.P = temp_p;
+   z80_f = (uint8_t)((z80_f & ~(F_S | F_Z | F_P)) | keep);
 }
 
 static void PICOM8_Z80_FUNC(i_20)(void)
 {
-   do_conditional_relative_jump(!flags.Z);
+   do_conditional_relative_jump(!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_21)(void)
@@ -262,30 +255,30 @@ static void PICOM8_Z80_FUNC(i_26)(void)
 static void PICOM8_Z80_FUNC(i_27)(void)
 {
    int temp = a;
-   if (!flags.N)
+   if (!FGET(N))
    {
-      if (flags.H || ((a & 0x0f) > 9))
+      if (FGET(H) || ((a & 0x0f) > 9))
          temp += 0x06;
-      if (flags.C || (a > 0x99))
+      if (FGET(C) || (a > 0x99))
          temp += 0x60;
    }
    else
    {
-      if (flags.H || ((a & 0x0f) > 9))
+      if (FGET(H) || ((a & 0x0f) > 9))
          temp -= 0x06;
-      if (flags.C || (a > 0x99))
+      if (FGET(C) || (a > 0x99))
          temp -= 0x60;
    }
    
-   flags.S = (temp & 0x80) ? 1 : 0;
-   flags.Z = !(temp & 0xff) ? 1 : 0;
-   flags.H = ((a & 0x10) ^ (temp & 0x10)) ? 1 : 0;
-   flags.P = get_parity(temp & 0xff);
+   FSET(S, (temp & 0x80) ? 1 : 0);
+   FSET(Z, !(temp & 0xff) ? 1 : 0);
+   FSET(H, ((a & 0x10) ^ (temp & 0x10)) ? 1 : 0);
+   FSET(P, get_parity(temp & 0xff));
    // DAA never clears the carry flag if it was already set,
    //  but it is able to set the carry flag if it was clear.
    // Don't ask me, I don't know.
    // Note also that we check for a BCD carry, instead of the usual.
-   flags.C = (flags.C || (a > 0x99)) ? 1 : 0;
+   FSET(C, (FGET(C) || (a > 0x99)) ? 1 : 0);
    
    a = temp & 0xff;
    
@@ -294,7 +287,7 @@ static void PICOM8_Z80_FUNC(i_27)(void)
 
 static void PICOM8_Z80_FUNC(i_28)(void)
 {
-   do_conditional_relative_jump(!!flags.Z);
+   do_conditional_relative_jump(!!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_29)(void)
@@ -340,14 +333,12 @@ static void PICOM8_Z80_FUNC(i_2e)(void)
 static void PICOM8_Z80_FUNC(i_2f)(void)
 {
    a = (~a) & 0xff;
-   flags.N = 1;
-   flags.H = 1;
-   update_xy_flags(a);
+   z80_f = (uint8_t)((z80_f & (F_S | F_Z | F_P | F_C)) | F_H | F_N | (a & (F_Y | F_X)));
 }
 
 static void PICOM8_Z80_FUNC(i_30)(void)
 {
-   do_conditional_relative_jump(!flags.C);
+   do_conditional_relative_jump(!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_31)(void)
@@ -392,15 +383,12 @@ static void PICOM8_Z80_FUNC(i_36)(void)
 
 static void PICOM8_Z80_FUNC(i_37)(void)
 {
-   flags.N = 0;
-   flags.H = 0;
-   flags.C = 1;
-   update_xy_flags(a);
+   z80_f = (uint8_t)((z80_f & (F_S | F_Z | F_P)) | F_C | (a & (F_Y | F_X)));
 }
 
 static void PICOM8_Z80_FUNC(i_38)(void)
 {
-   do_conditional_relative_jump(!!flags.C);
+   do_conditional_relative_jump(!!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_39)(void)
@@ -441,15 +429,13 @@ static void PICOM8_Z80_FUNC(i_3e)(void)
 
 static void PICOM8_Z80_FUNC(i_3f)(void)
 {
-   flags.N = 0;
-   flags.H = flags.C;
-   flags.C = flags.C ? 0 : 1;
-   update_xy_flags(a);
+   // H takes the old carry, C is inverted.
+   z80_f = (uint8_t)(((z80_f & (F_S | F_Z | F_P | F_C)) | ((z80_f & F_C) << 4) | (a & (F_Y | F_X))) ^ F_C);
 }
 
 static void PICOM8_Z80_FUNC(i_c0)(void)
 {
-   do_conditional_return(!flags.Z);
+   do_conditional_return(!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_c1)(void)
@@ -461,7 +447,7 @@ static void PICOM8_Z80_FUNC(i_c1)(void)
 
 static void PICOM8_Z80_FUNC(i_c2)(void)
 {
-   do_conditional_absolute_jump(!flags.Z);
+   do_conditional_absolute_jump(!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_c3)(void)
@@ -473,7 +459,7 @@ static void PICOM8_Z80_FUNC(i_c3)(void)
 
 static void PICOM8_Z80_FUNC(i_c4)(void)
 {
-   do_conditional_call(!flags.Z);
+   do_conditional_call(!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_c5)(void)
@@ -494,7 +480,7 @@ static void PICOM8_Z80_FUNC(i_c7)(void)
 
 static void PICOM8_Z80_FUNC(i_c8)(void)
 {
-   do_conditional_return(!!flags.Z);
+   do_conditional_return(!!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_c9)(void)
@@ -504,7 +490,7 @@ static void PICOM8_Z80_FUNC(i_c9)(void)
 
 static void PICOM8_Z80_FUNC(i_ca)(void)
 {
-   do_conditional_absolute_jump(!!flags.Z);
+   do_conditional_absolute_jump(!!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_cb)(void)
@@ -551,34 +537,34 @@ static void PICOM8_Z80_FUNC(i_cb)(void)
    {
       // BIT instructions
       if (reg_code == 0)
-         flags.Z = !(b & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(b & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 1)
-         flags.Z = !(c & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(c & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 2)
-         flags.Z = !(d & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(d & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 3)
-         flags.Z = !(e & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(e & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 4)
-         flags.Z = !(h & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(h & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 5)
-         flags.Z = !(l & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(l & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 6)
-         flags.Z = !((mem_read(l | (h << 8))) & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !((mem_read(l | (h << 8))) & (1 << bit_number)) ? 1 : 0);
       else if (reg_code == 7)
-         flags.Z = !(a & (1 << bit_number)) ? 1 : 0;
+         FSET(Z, !(a & (1 << bit_number)) ? 1 : 0);
          
-      flags.N = 0;
-      flags.H = 1;
-      flags.P = flags.Z;
-      flags.S = ((bit_number == 7) && !flags.Z) ? 1 : 0;
+      FSET(N, 0);
+      FSET(H, 1);
+      FSET(P, FGET(Z));
+      FSET(S, ((bit_number == 7) && !FGET(Z)) ? 1 : 0);
       // For the BIT n, (HL) instruction, the X and Y flags are obtained
       //  from what is apparently an internal temporary register used for
       //  some of the 16-bit arithmetic instructions.
       // I haven't implemented that register here,
       //  so for now we'll set X and Y the same way for every BIT opcode,
       //  which means that they will usually be wrong for BIT n, (HL).
-      flags.Y = ((bit_number == 5) && !flags.Z) ? 1 : 0;
-      flags.X = ((bit_number == 3) && !flags.Z) ? 1 : 0;
+      FSET(Y, ((bit_number == 5) && !FGET(Z)) ? 1 : 0);
+      FSET(X, ((bit_number == 3) && !FGET(Z)) ? 1 : 0);
    }
    else if (opcode < 0xc0)
    {
@@ -628,7 +614,7 @@ static void PICOM8_Z80_FUNC(i_cb)(void)
 
 static void PICOM8_Z80_FUNC(i_cc)(void)
 {
-   do_conditional_call(!!flags.Z);
+   do_conditional_call(!!FGET(Z));
 }
 
 static void PICOM8_Z80_FUNC(i_cd)(void)
@@ -652,7 +638,7 @@ static void PICOM8_Z80_FUNC(i_cf)(void)
 
 static void PICOM8_Z80_FUNC(i_d0)(void)
 {
-   do_conditional_return(!flags.C);
+   do_conditional_return(!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_d1)(void)
@@ -664,7 +650,7 @@ static void PICOM8_Z80_FUNC(i_d1)(void)
 
 static void PICOM8_Z80_FUNC(i_d2)(void)
 {
-   do_conditional_absolute_jump(!flags.C);
+   do_conditional_absolute_jump(!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_d3)(void)
@@ -675,7 +661,7 @@ static void PICOM8_Z80_FUNC(i_d3)(void)
 
 static void PICOM8_Z80_FUNC(i_d4)(void)
 {
-   do_conditional_call(!flags.C);
+   do_conditional_call(!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_d5)(void)
@@ -696,7 +682,7 @@ static void PICOM8_Z80_FUNC(i_d7)(void)
 
 static void PICOM8_Z80_FUNC(i_d8)(void)
 {
-   do_conditional_return(!!flags.C);
+   do_conditional_return(!!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_d9)(void)
@@ -723,7 +709,7 @@ static void PICOM8_Z80_FUNC(i_d9)(void)
 
 static void PICOM8_Z80_FUNC(i_da)(void)
 {
-   do_conditional_absolute_jump(!!flags.C);
+   do_conditional_absolute_jump(!!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_db)(void)
@@ -734,7 +720,7 @@ static void PICOM8_Z80_FUNC(i_db)(void)
 
 static void PICOM8_Z80_FUNC(i_dc)(void)
 {
-   do_conditional_call(!!flags.C);
+   do_conditional_call(!!FGET(C));
 }
 
 static void PICOM8_Z80_FUNC(i_dd)(void)
@@ -783,7 +769,7 @@ static void PICOM8_Z80_FUNC(i_df)(void)
 
 static void PICOM8_Z80_FUNC(i_e0)(void)
 {
-   do_conditional_return(!flags.P);
+   do_conditional_return(!FGET(P));
 }
 
 static void PICOM8_Z80_FUNC(i_e1)(void)
@@ -795,7 +781,7 @@ static void PICOM8_Z80_FUNC(i_e1)(void)
 
 static void PICOM8_Z80_FUNC(i_e2)(void)
 {
-   do_conditional_absolute_jump(!flags.P);
+   do_conditional_absolute_jump(!FGET(P));
 }
 
 static void PICOM8_Z80_FUNC(i_e3)(void)
@@ -810,7 +796,7 @@ static void PICOM8_Z80_FUNC(i_e3)(void)
 
 static void PICOM8_Z80_FUNC(i_e4)(void)
 {
-   do_conditional_call(!flags.P);
+   do_conditional_call(!FGET(P));
 }
 
 static void PICOM8_Z80_FUNC(i_e5)(void)
@@ -831,7 +817,7 @@ static void PICOM8_Z80_FUNC(i_e7)(void)
 
 static void PICOM8_Z80_FUNC(i_e8)(void)
 {
-   do_conditional_return(!!flags.P);
+   do_conditional_return(!!FGET(P));
 }
 
 static void PICOM8_Z80_FUNC(i_e9)(void)
@@ -842,7 +828,7 @@ static void PICOM8_Z80_FUNC(i_e9)(void)
 
 static void PICOM8_Z80_FUNC(i_ea)(void)
 {
-   do_conditional_absolute_jump(!!flags.P);
+   do_conditional_absolute_jump(!!FGET(P));
 }
 
 static void PICOM8_Z80_FUNC(i_eb)(void)
@@ -857,7 +843,7 @@ static void PICOM8_Z80_FUNC(i_eb)(void)
 
 static void PICOM8_Z80_FUNC(i_ec)(void)
 {
-   do_conditional_call(!!flags.P);
+   do_conditional_call(!!FGET(P));
 }
 
 static void PICOM8_Z80_FUNC(i_ed)(void)
@@ -900,7 +886,7 @@ static void PICOM8_Z80_FUNC(i_ef)(void)
 
 static void PICOM8_Z80_FUNC(i_f0)(void)
 {
-   do_conditional_return(!flags.S);
+   do_conditional_return(!FGET(S));
 }
 
 static void PICOM8_Z80_FUNC(i_f1)(void)
@@ -912,7 +898,7 @@ static void PICOM8_Z80_FUNC(i_f1)(void)
 
 static void PICOM8_Z80_FUNC(i_f2)(void)
 {
-   do_conditional_absolute_jump(!flags.S);
+   do_conditional_absolute_jump(!FGET(S));
 }
 
 static void PICOM8_Z80_FUNC(i_f3)(void)
@@ -923,7 +909,7 @@ static void PICOM8_Z80_FUNC(i_f3)(void)
 
 static void PICOM8_Z80_FUNC(i_f4)(void)
 {
-   do_conditional_call(!flags.S);
+   do_conditional_call(!FGET(S));
 }
 
 static void PICOM8_Z80_FUNC(i_f5)(void)
@@ -944,7 +930,7 @@ static void PICOM8_Z80_FUNC(i_f7)(void)
 
 static void PICOM8_Z80_FUNC(i_f8)(void)
 {
-   do_conditional_return(!!flags.S);
+   do_conditional_return(!!FGET(S));
 }
 
 static void PICOM8_Z80_FUNC(i_f9)(void)
@@ -954,7 +940,7 @@ static void PICOM8_Z80_FUNC(i_f9)(void)
 
 static void PICOM8_Z80_FUNC(i_fa)(void)
 {
-   do_conditional_absolute_jump(!!flags.S);
+   do_conditional_absolute_jump(!!FGET(S));
 }
 
 static void PICOM8_Z80_FUNC(i_fb)(void)
@@ -965,7 +951,7 @@ static void PICOM8_Z80_FUNC(i_fb)(void)
 
 static void PICOM8_Z80_FUNC(i_fc)(void)
 {
-   do_conditional_call(!!flags.S);
+   do_conditional_call(!!FGET(S));
 }
 
 static void PICOM8_Z80_FUNC(i_fd)(void)
@@ -1159,11 +1145,11 @@ static void PICOM8_Z80_FUNC(ed_56)(void)
 static void PICOM8_Z80_FUNC(ed_57)(void)
 {
    a = i;
-   flags.S = a & 0x80 ? 1 : 0;
-   flags.Z = a ? 0 : 1;
-   flags.H = 0;
-   flags.P = iff2;
-   flags.N = 0;
+   FSET(S, a & 0x80 ? 1 : 0);
+   FSET(Z, a ? 0 : 1);
+   FSET(H, 0);
+   FSET(P, iff2);
+   FSET(N, 0);
    update_xy_flags(a);
 }
 
@@ -1212,11 +1198,11 @@ static void PICOM8_Z80_FUNC(ed_5e)(void)
 static void PICOM8_Z80_FUNC(ed_5f)(void)
 {
    a = r;
-   flags.S = a & 0x80 ? 1 : 0;
-   flags.Z = a ? 0 : 1;
-   flags.H = 0;
-   flags.P = iff2;
-   flags.N = 0;
+   FSET(S, a & 0x80 ? 1 : 0);
+   FSET(Z, a ? 0 : 1);
+   FSET(H, 0);
+   FSET(P, iff2);
+   FSET(N, 0);
    update_xy_flags(a);
 }
 
@@ -1270,11 +1256,11 @@ static void PICOM8_Z80_FUNC(ed_67)(void)
    a = (a & 0xf0) | temp1;
    mem_write(l | (h << 8), hl_value);
    
-   flags.S = (a & 0x80) ? 1 : 0;
-   flags.Z = a ? 0 : 1;
-   flags.H = 0;
-   flags.P = get_parity(a) ? 1 : 0;
-   flags.N = 0;
+   FSET(S, (a & 0x80) ? 1 : 0);
+   FSET(Z, a ? 0 : 1);
+   FSET(H, 0);
+   FSET(P, get_parity(a) ? 1 : 0);
+   FSET(N, 0);
    update_xy_flags(a);
 }
 
@@ -1328,11 +1314,11 @@ static void PICOM8_Z80_FUNC(ed_6f)(void)
    a = (a & 0xf0) | (temp1 >> 4);
    mem_write(l | (h << 8), hl_value);
    
-   flags.S = (a & 0x80) ? 1 : 0;
-   flags.Z = a ? 0 : 1;
-   flags.H = 0;
-   flags.P = get_parity(a) ? 1 : 0;
-   flags.N = 0;
+   FSET(S, (a & 0x80) ? 1 : 0);
+   FSET(Z, a ? 0 : 1);
+   FSET(H, 0);
+   FSET(P, get_parity(a) ? 1 : 0);
+   FSET(N, 0);
    update_xy_flags(a);
 }
 
@@ -1473,7 +1459,7 @@ static void PICOM8_Z80_FUNC(ed_b0)(void)
 static void PICOM8_Z80_FUNC(ed_b1)(void)
 {
    do_cpi();
-   if (!flags.Z && (b || c))
+   if (!FGET(Z) && (b || c))
    {
       cycle_counter += 5;
       pc = (pc - 2) & 0xffff;
@@ -1513,7 +1499,7 @@ static void PICOM8_Z80_FUNC(ed_b8)(void)
 static void PICOM8_Z80_FUNC(ed_b9)(void)
 {
    do_cpd();
-   if (!flags.Z && (b || c))
+   if (!FGET(Z) && (b || c))
    {
       cycle_counter += 5;
       pc = (pc - 2) & 0xffff;
@@ -2039,11 +2025,11 @@ static void PICOM8_Z80_FUNC(dd_cb)(void)
       if (opcode < 0x80)
       {
          // BIT
-         flags.N = 0;
-         flags.H = 1;
-         flags.Z = !(mem_read((ix + offset) & 0xffff) & (1 << bit_number)) ? 1 : 0;
-         flags.P = flags.Z;
-         flags.S = ((bit_number == 7) && !flags.Z) ? 1 : 0;
+         FSET(N, 0);
+         FSET(H, 1);
+         FSET(Z, !(mem_read((ix + offset) & 0xffff) & (1 << bit_number)) ? 1 : 0);
+         FSET(P, FGET(Z));
+         FSET(S, ((bit_number == 7) && !FGET(Z)) ? 1 : 0);
       }
       else if (opcode < 0xc0)
       {
@@ -2112,136 +2098,146 @@ static void PICOM8_Z80_FUNC(dd_f9)(void)
    sp = ix;
 }
 
+// One unprefixed opcode from the table above (PC at the opcode, cycles added
+// by the caller). Each i_XX has this single call site, so the compiler inlines
+// its body here: one switch instead of a call through a pointer table.
+void PICOM8_Z80_FUNC(z80_exec_table)(int opcode)
+{
+  switch (opcode) {
+    case 0x00: i_00(); break;
+    case 0x01: i_01(); break;
+    case 0x02: i_02(); break;
+    case 0x03: i_03(); break;
+    case 0x04: i_04(); break;
+    case 0x05: i_05(); break;
+    case 0x06: i_06(); break;
+    case 0x07: i_07(); break;
+    case 0x08: i_08(); break;
+    case 0x09: i_09(); break;
+    case 0x0a: i_0a(); break;
+    case 0x0b: i_0b(); break;
+    case 0x0c: i_0c(); break;
+    case 0x0d: i_0d(); break;
+    case 0x0e: i_0e(); break;
+    case 0x0f: i_0f(); break;
+    case 0x10: i_10(); break;
+    case 0x11: i_11(); break;
+    case 0x12: i_12(); break;
+    case 0x13: i_13(); break;
+    case 0x14: i_14(); break;
+    case 0x15: i_15(); break;
+    case 0x16: i_16(); break;
+    case 0x17: i_17(); break;
+    case 0x18: i_18(); break;
+    case 0x19: i_19(); break;
+    case 0x1a: i_1a(); break;
+    case 0x1b: i_1b(); break;
+    case 0x1c: i_1c(); break;
+    case 0x1d: i_1d(); break;
+    case 0x1e: i_1e(); break;
+    case 0x1f: i_1f(); break;
+    case 0x20: i_20(); break;
+    case 0x21: i_21(); break;
+    case 0x22: i_22(); break;
+    case 0x23: i_23(); break;
+    case 0x24: i_24(); break;
+    case 0x25: i_25(); break;
+    case 0x26: i_26(); break;
+    case 0x27: i_27(); break;
+    case 0x28: i_28(); break;
+    case 0x29: i_29(); break;
+    case 0x2a: i_2a(); break;
+    case 0x2b: i_2b(); break;
+    case 0x2c: i_2c(); break;
+    case 0x2d: i_2d(); break;
+    case 0x2e: i_2e(); break;
+    case 0x2f: i_2f(); break;
+    case 0x30: i_30(); break;
+    case 0x31: i_31(); break;
+    case 0x32: i_32(); break;
+    case 0x33: i_33(); break;
+    case 0x34: i_34(); break;
+    case 0x35: i_35(); break;
+    case 0x36: i_36(); break;
+    case 0x37: i_37(); break;
+    case 0x38: i_38(); break;
+    case 0x39: i_39(); break;
+    case 0x3a: i_3a(); break;
+    case 0x3b: i_3b(); break;
+    case 0x3c: i_3c(); break;
+    case 0x3d: i_3d(); break;
+    case 0x3e: i_3e(); break;
+    case 0x3f: i_3f(); break;
+    case 0xc0: i_c0(); break;
+    case 0xc1: i_c1(); break;
+    case 0xc2: i_c2(); break;
+    case 0xc3: i_c3(); break;
+    case 0xc4: i_c4(); break;
+    case 0xc5: i_c5(); break;
+    case 0xc6: i_c6(); break;
+    case 0xc7: i_c7(); break;
+    case 0xc8: i_c8(); break;
+    case 0xc9: i_c9(); break;
+    case 0xca: i_ca(); break;
+    case 0xcb: i_cb(); break;
+    case 0xcc: i_cc(); break;
+    case 0xcd: i_cd(); break;
+    case 0xce: i_ce(); break;
+    case 0xcf: i_cf(); break;
+    case 0xd0: i_d0(); break;
+    case 0xd1: i_d1(); break;
+    case 0xd2: i_d2(); break;
+    case 0xd3: i_d3(); break;
+    case 0xd4: i_d4(); break;
+    case 0xd5: i_d5(); break;
+    case 0xd6: i_d6(); break;
+    case 0xd7: i_d7(); break;
+    case 0xd8: i_d8(); break;
+    case 0xd9: i_d9(); break;
+    case 0xda: i_da(); break;
+    case 0xdb: i_db(); break;
+    case 0xdc: i_dc(); break;
+    case 0xdd: i_dd(); break;
+    case 0xde: i_de(); break;
+    case 0xdf: i_df(); break;
+    case 0xe0: i_e0(); break;
+    case 0xe1: i_e1(); break;
+    case 0xe2: i_e2(); break;
+    case 0xe3: i_e3(); break;
+    case 0xe4: i_e4(); break;
+    case 0xe5: i_e5(); break;
+    case 0xe6: i_e6(); break;
+    case 0xe7: i_e7(); break;
+    case 0xe8: i_e8(); break;
+    case 0xe9: i_e9(); break;
+    case 0xea: i_ea(); break;
+    case 0xeb: i_eb(); break;
+    case 0xec: i_ec(); break;
+    case 0xed: i_ed(); break;
+    case 0xee: i_ee(); break;
+    case 0xef: i_ef(); break;
+    case 0xf0: i_f0(); break;
+    case 0xf1: i_f1(); break;
+    case 0xf2: i_f2(); break;
+    case 0xf3: i_f3(); break;
+    case 0xf4: i_f4(); break;
+    case 0xf5: i_f5(); break;
+    case 0xf6: i_f6(); break;
+    case 0xf7: i_f7(); break;
+    case 0xf8: i_f8(); break;
+    case 0xf9: i_f9(); break;
+    case 0xfa: i_fa(); break;
+    case 0xfb: i_fb(); break;
+    case 0xfc: i_fc(); break;
+    case 0xfd: i_fd(); break;
+    case 0xfe: i_fe(); break;
+    case 0xff: i_ff(); break;
+    default: break;
+  }
+}
+
 void z80_init_tables(void)
 {
-    instructions[0x00] = i_00;
-    instructions[0x01] = i_01;
-    instructions[0x02] = i_02;
-    instructions[0x03] = i_03;
-    instructions[0x04] = i_04;
-    instructions[0x05] = i_05;
-    instructions[0x06] = i_06;
-    instructions[0x07] = i_07;
-    instructions[0x08] = i_08;
-    instructions[0x09] = i_09;
-    instructions[0x0a] = i_0a;
-    instructions[0x0b] = i_0b;
-    instructions[0x0c] = i_0c;
-    instructions[0x0d] = i_0d;
-    instructions[0x0e] = i_0e;
-    instructions[0x0f] = i_0f;
-    instructions[0x10] = i_10;
-    instructions[0x11] = i_11;
-    instructions[0x12] = i_12;
-    instructions[0x13] = i_13;
-    instructions[0x14] = i_14;
-    instructions[0x15] = i_15;
-    instructions[0x16] = i_16;
-    instructions[0x17] = i_17;
-    instructions[0x18] = i_18;
-    instructions[0x19] = i_19;
-    instructions[0x1a] = i_1a;
-    instructions[0x1b] = i_1b;
-    instructions[0x1c] = i_1c;
-    instructions[0x1d] = i_1d;
-    instructions[0x1e] = i_1e;
-    instructions[0x1f] = i_1f;
-    instructions[0x20] = i_20;
-    instructions[0x21] = i_21;
-    instructions[0x22] = i_22;
-    instructions[0x23] = i_23;
-    instructions[0x24] = i_24;
-    instructions[0x25] = i_25;
-    instructions[0x26] = i_26;
-    instructions[0x27] = i_27;
-    instructions[0x28] = i_28;
-    instructions[0x29] = i_29;
-    instructions[0x2a] = i_2a;
-    instructions[0x2b] = i_2b;
-    instructions[0x2c] = i_2c;
-    instructions[0x2d] = i_2d;
-    instructions[0x2e] = i_2e;
-    instructions[0x2f] = i_2f;
-    instructions[0x30] = i_30;
-    instructions[0x31] = i_31;
-    instructions[0x32] = i_32;
-    instructions[0x33] = i_33;
-    instructions[0x34] = i_34;
-    instructions[0x35] = i_35;
-    instructions[0x36] = i_36;
-    instructions[0x37] = i_37;
-    instructions[0x38] = i_38;
-    instructions[0x39] = i_39;
-    instructions[0x3a] = i_3a;
-    instructions[0x3b] = i_3b;
-    instructions[0x3c] = i_3c;
-    instructions[0x3d] = i_3d;
-    instructions[0x3e] = i_3e;
-    instructions[0x3f] = i_3f;
-    instructions[0xc0] = i_c0;
-    instructions[0xc1] = i_c1;
-    instructions[0xc2] = i_c2;
-    instructions[0xc3] = i_c3;
-    instructions[0xc4] = i_c4;
-    instructions[0xc5] = i_c5;
-    instructions[0xc6] = i_c6;
-    instructions[0xc7] = i_c7;
-    instructions[0xc8] = i_c8;
-    instructions[0xc9] = i_c9;
-    instructions[0xca] = i_ca;
-    instructions[0xcb] = i_cb;
-    instructions[0xcc] = i_cc;
-    instructions[0xcd] = i_cd;
-    instructions[0xce] = i_ce;
-    instructions[0xcf] = i_cf;
-    instructions[0xd0] = i_d0;
-    instructions[0xd1] = i_d1;
-    instructions[0xd2] = i_d2;
-    instructions[0xd3] = i_d3;
-    instructions[0xd4] = i_d4;
-    instructions[0xd5] = i_d5;
-    instructions[0xd6] = i_d6;
-    instructions[0xd7] = i_d7;
-    instructions[0xd8] = i_d8;
-    instructions[0xd9] = i_d9;
-    instructions[0xda] = i_da;
-    instructions[0xdb] = i_db;
-    instructions[0xdc] = i_dc;
-    instructions[0xdd] = i_dd;
-    instructions[0xde] = i_de;
-    instructions[0xdf] = i_df;
-    instructions[0xe0] = i_e0;
-    instructions[0xe1] = i_e1;
-    instructions[0xe2] = i_e2;
-    instructions[0xe3] = i_e3;
-    instructions[0xe4] = i_e4;
-    instructions[0xe5] = i_e5;
-    instructions[0xe6] = i_e6;
-    instructions[0xe7] = i_e7;
-    instructions[0xe8] = i_e8;
-    instructions[0xe9] = i_e9;
-    instructions[0xea] = i_ea;
-    instructions[0xeb] = i_eb;
-    instructions[0xec] = i_ec;
-    instructions[0xed] = i_ed;
-    instructions[0xee] = i_ee;
-    instructions[0xef] = i_ef;
-    instructions[0xf0] = i_f0;
-    instructions[0xf1] = i_f1;
-    instructions[0xf2] = i_f2;
-    instructions[0xf3] = i_f3;
-    instructions[0xf4] = i_f4;
-    instructions[0xf5] = i_f5;
-    instructions[0xf6] = i_f6;
-    instructions[0xf7] = i_f7;
-    instructions[0xf8] = i_f8;
-    instructions[0xf9] = i_f9;
-    instructions[0xfa] = i_fa;
-    instructions[0xfb] = i_fb;
-    instructions[0xfc] = i_fc;
-    instructions[0xfd] = i_fd;
-    instructions[0xfe] = i_fe;
-    instructions[0xff] = i_ff;
     ed_instructions[0x40] = ed_40;
     ed_instructions[0x41] = ed_41;
     ed_instructions[0x42] = ed_42;

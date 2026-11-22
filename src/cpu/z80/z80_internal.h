@@ -17,8 +17,22 @@ extern int ix, iy;
 extern int i, r;
 extern int sp, pc;
 
-typedef struct { int S, Z, Y, H, X, P, N, C; } z80_flags_t;
-extern z80_flags_t flags, flags_prime;
+// Flags live in one byte, laid out as the F register.
+enum { FB_C = 0, FB_N = 1, FB_P = 2, FB_X = 3, FB_H = 4, FB_Y = 5, FB_Z = 6, FB_S = 7 };
+#define F_C 0x01
+#define F_N 0x02
+#define F_P 0x04
+#define F_X 0x08
+#define F_H 0x10
+#define F_Y 0x20
+#define F_Z 0x40
+#define F_S 0x80
+extern uint8_t z80_f, z80_f_prime;
+extern uint8_t z80_sz53[256], z80_sz53p[256];
+#define FGET(x) ((z80_f >> FB_##x) & 1)
+#define FSET(x, v) (z80_f = (uint8_t)((v) ? (z80_f | (1u << FB_##x)) : (z80_f & ~(1u << FB_##x))))
+#define FGET_PRIME(x) ((z80_f_prime >> FB_##x) & 1)
+#define FSET_PRIME(x, v) (z80_f_prime = (uint8_t)((v) ? (z80_f_prime | (1u << FB_##x)) : (z80_f_prime & ~(1u << FB_##x))))
 
 extern int imode, iff1, iff2;
 extern int halted, do_delayed_di, do_delayed_ei;
@@ -86,7 +100,6 @@ void do_ix_add(int operand);
 void do_daa(void);           // 0x27 — bude v tabulce, ale píšu ručně
 
 // --- tabulky ---
-extern Z80Fn instructions[256];
 extern Z80Fn ed_instructions[256];
 extern Z80Fn dd_instructions[256];
 extern const uint8_t cycle_counts[256];
@@ -94,6 +107,7 @@ extern const uint8_t cycle_counts_ed[256];
 extern const uint8_t cycle_counts_cb[256];
 extern const uint8_t cycle_counts_dd[256];
 void z80_init_tables(void);
+void z80_exec_table(int opcode);   // unprefixed opcodes 00-3F, C0-FF
 
 void decode_instruction(int opcode);
 #if PICOM8_Z80_OPCODE_HISTOGRAM

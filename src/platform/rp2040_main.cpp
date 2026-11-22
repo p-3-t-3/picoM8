@@ -341,5 +341,6 @@ void loop1() {
     tape_overlay_prepare(M, (uint32_t)(time_us_64() / 1000u));
     if (video_consume(&vga_framebuffer()[0][0], VGA_FB_W)) {
         if (M->draw_overlay) M->draw_overlay();
+        vga_set_border(video_border_color());
     }
 }
