@@ -221,10 +221,9 @@ int sd_file_list_scan(sd_file_list_t *list) {
             if (path_len >= sizeof entry->path)
                 entry->flags |= SD_FILE_ENTRY_PATH_TOO_LONG;
             if (entry->flags) {
-                // Unusable: keep only the marked name for the menus.
-                char shown[SD_FILE_NAME_MAX];
-                snprintf(shown, sizeof shown, "! %s", base);
-                sd_copy_name(entry->path, sizeof entry->path, shown);
+                // Unusable: keep only the (shortened) name for the menus;
+                // their rows mark it with "!".
+                sd_copy_name(entry->path, sizeof entry->path, base);
             } else {
                 sd_join_path(entry->path, sizeof entry->path, list->dir, name);
             }
