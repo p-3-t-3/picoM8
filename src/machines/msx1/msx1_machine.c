@@ -1,6 +1,7 @@
 #include "msx1.h"
 #include "../../core/machine.h"
 #include "../../cpu/z80/z80_adapter.h"
+#include "../../platform/machine_images.h"
 
 static void msx1_read_input(void) {
     msx1_keyboard_update();
@@ -22,4 +23,5 @@ const machine_iface_t msx1_machine = {
     .run_frame = msx1_run_frame,
     .reset = msx1_reset,
     .menu = &msx1_menu,
+    .image = &machine_image_msx1,
 };

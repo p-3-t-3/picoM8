@@ -3,6 +3,7 @@
 // není žádný kód pro konkrétní stroj.
 #include "menu.h"
 #include "fb_draw.h"
+#include "machine_images.h"
 #include "hid_keys.h"
 #include "usb_keyboard_host.h"
 #include "usb_keyboard_input.h"
@@ -271,19 +272,24 @@ static void draw_menu_footer(const char *text) {
 
 // h je nejvyšší výška rámečku. Písmo má 7 px (y..y+6) a okraj nad ním
 // i pod ním musí být stejný, proto se sudá výška zkrátí o 1 px.
-static uint8_t draw_menu_row(int y, int h, int selected, const char *text) {
+// `w` is the row box width from x = 8 (the machine list uses the left half).
+static uint8_t draw_menu_row_w(int y, int h, int selected, const char *text, int w) {
     enum { GLYPH_H = 7 };
     uint8_t bg = selected ? C_SEL : C_BG;
     int pad = (h - GLYPH_H) / 2;
     int top = y - pad;
     h = GLYPH_H + 2 * pad;
-    fb_fill_rect(8, top, VGA_FB_W - 16, h, bg);
+    fb_fill_rect(8, top, w, h, bg);
     if (selected)
         fb_fill_rect(8, top, 2, h, BOOT_AMBER);
     fb_draw_text(14, y, selected ? ">" : " ",
                  selected ? BOOT_AMBER : C_DIM, bg, 1, 1);
     fb_draw_text(MENU_ROW_X, y, text, C_TEXT, bg, 1, 1);
     return bg;
+}
+
+static uint8_t draw_menu_row(int y, int h, int selected, const char *text) {
+    return draw_menu_row_w(y, h, selected, text, VGA_FB_W - 16);
 }
 
 static int visible_first_for_selection(int selected, int count,
@@ -381,6 +387,8 @@ typedef struct {
     menu_render_row_fn row;
     menu_footer_fn footer;
     void *ctx;
+    // Optional right-hand pane for the selected item (machine picture).
+    void (*aside)(int selected, void *ctx);
     int drawn;
     int first;
     int selected;
@@ -405,8 +413,10 @@ static void draw_view(int selected, void *ctx) {
         // A stationary viewport only needs the old and new selection rows.
         if (view->selected >= first && view->selected < last)
             draw_view_row(view, view->selected, first, selected);
-        if (selected != view->selected)
+        if (selected != view->selected) {
             draw_view_row(view, selected, first, selected);
+            if (view->aside) view->aside(selected, view->ctx);
+        }
         view->selected = selected;
         return;
     } else {
@@ -417,6 +427,7 @@ static void draw_view(int selected, void *ctx) {
 
     for (int i = first; i < last; ++i)
         draw_view_row(view, i, first, selected);
+    if (view->aside) view->aside(selected, view->ctx);
 
     char footer[64];
     view->footer(footer, sizeof footer, first, last, view->count, view->ctx);
@@ -465,16 +476,71 @@ int menu_select_list(const char *title, const char *unit, int count,
 // ---------------------------------------------------------------------
 // Výběr stroje
 // ---------------------------------------------------------------------
-static void machine_row(int index, char *line, size_t line_size, void *ctx) {
+// Left half: the machine list; right half: its picture, name and CPU.
+enum {
+    MACHINE_ROW_W = 148,                        // row boxes x = 8..155
+    MACHINE_PANE_X = 164,
+    MACHINE_PANE_W = VGA_FB_W - 8 - MACHINE_PANE_X,
+    MACHINE_IMAGE_Y = MENU_Y0 - 4,
+    MACHINE_IMAGE_H = 102,                      // tallest picture
+};
+
+static void machine_list_row(int index, int y, int selected, void *ctx) {
     (void)ctx;
-    const machine_iface_t *m = machine_list[index];
-    snprintf(line, line_size, "%-26.26s %s", m->name, m->cpu_name);
+    char name[24];
+    fb_text_ellipsize(name, sizeof name, machine_list[index]->name, 20);
+    draw_menu_row_w(y, MENU_ROW_BOX_H, selected, name, MACHINE_ROW_W);
+}
+
+// Board colours by palette index (bits 0-6, 0 = background); bit 7 set:
+// the next byte holds the run length - 2.
+static void draw_machine_image(const machine_image_t *image, int x0, int y0) {
+    uint8_t (*fb)[VGA_FB_W] = vga_framebuffer();
+    int x = 0, y = 0;
+    for (uint32_t i = 0; i < image->run_count && y < image->height; ++i) {
+        uint8_t b = image->runs[i];
+        int n = 1;
+        if ((b & 0x80u) && i + 1 < image->run_count) n = image->runs[++i] + 2;
+        uint8_t index = b & 0x7fu;
+        while (n--) {
+            if (index) fb[y0 + y][x0 + x] = image->palette[index];
+            if (++x == image->width) {
+                x = 0;
+                if (++y == image->height) break;
+            }
+        }
+    }
+}
+
+static void machine_aside(int selected, void *ctx) {
+    (void)ctx;
+    const machine_iface_t *m = machine_list[selected];
+    fb_fill_rect(MACHINE_PANE_X, MENU_CONTENT_Y, MACHINE_PANE_W,
+                 MENU_FOOTER_Y - MENU_CONTENT_Y - 2, C_BG);
+    const machine_image_t *image = m->image;
+    if (image && image->width <= MACHINE_PANE_W && image->height <= MACHINE_IMAGE_H)
+        draw_machine_image(image, MACHINE_PANE_X + (MACHINE_PANE_W - image->width) / 2,
+                           MACHINE_IMAGE_Y + (MACHINE_IMAGE_H - image->height) / 2);
+    char text[32];
+    int y = MACHINE_IMAGE_Y + MACHINE_IMAGE_H + 10;
+    fb_text_ellipsize(text, sizeof text, m->name, MACHINE_PANE_W / 6);
+    fb_draw_text(MACHINE_PANE_X + (MACHINE_PANE_W - fb_text_width(text, 1)) / 2, y,
+                 text, C_TEXT, C_BG, 1, 1);
+    unsigned khz = (unsigned)((m->cpu_hz + 500u) / 1000u);
+    snprintf(text, sizeof text, "%s %u.%03u MHz", m->cpu_name, khz / 1000u, khz % 1000u);
+    fb_draw_text(MACHINE_PANE_X + (MACHINE_PANE_W - fb_text_width(text, 1)) / 2, y + 14,
+                 text, C_DIM, C_BG, 1, 1);
 }
 
 int menu_select_machine(int default_index) {
     menu_set_subtitle("Scroll Lock = menu během emulace");
-    int index = menu_select_list("Výběr počítače", "Počítač", machine_count,
-                                 default_index, machine_row, NULL, 0);
+    list_view_t list = { "Počítač", NULL, NULL, 0 };
+    menu_view_t view = {
+        .title = "Výběr počítače", .count = machine_count, .show_subtitle = 1,
+        .row = machine_list_row, .footer = list_footer, .ctx = &list,
+        .aside = machine_aside,
+    };
+    int index = navigate(machine_count, default_index, draw_view, &view, 0);
     return index >= 0 ? index : 0;
 }
 

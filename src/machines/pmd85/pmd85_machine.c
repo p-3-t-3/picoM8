@@ -3,6 +3,7 @@
 #include "../../core/hot_sections.h"
 #include "../../cpu/i8080/i8080_adapter.h"
 #include "../../platform/emulation_profile.h"
+#include "../../platform/machine_images.h"
 #include "vga_color.h"
 
 static const pmd85_variant_t pmd85_variants[PMD85_VARIANT_COUNT] = {
@@ -101,4 +102,5 @@ const machine_iface_t pmd85_machine = {
     .leds = pmd85_leds,
     .led_count = 2,
     .led_state = pmd85_led_state,
+    .image = &machine_image_pmd85,
 };

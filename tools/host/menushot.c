@@ -8,11 +8,13 @@
 //   ./menushot logo <soubor.ppm>       poslední snímek úvodní animace
 //   ./menushot machines <soubor.ppm>   výběr počítače
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "hid_keys.h"
 #include "machine.h"
+#include "machine_images.h"
 #include "menu.h"
 #include "vga.h"
 
@@ -46,10 +48,17 @@ int usb_keyboard_input_usage_held(uint8_t usage) {
 }
 
 // --- stroje: jen to, co menu zobrazí -------------------------------------
-static const machine_iface_t ondra = { .name = "Ondra SPO 186", .cpu_name = "Z80" };
-static const machine_iface_t pmd85 = { .name = "PMD 85.1", .cpu_name = "i8080" };
-const machine_iface_t *const machine_list[] = { &ondra, &pmd85 };
-const int machine_count = 2;
+#define SHOT_MACHINE(id, label, cpu, hz) \
+    static const machine_iface_t id = { .name = label, .cpu_name = cpu, .cpu_hz = hz, \
+                                        .image = &machine_image_##id }
+SHOT_MACHINE(ondra, "Ondra SPO 186", "Z80", 2000000);
+SHOT_MACHINE(pmd85, "PMD 85", "i8080", 2048000);
+SHOT_MACHINE(sordm5, "SORD M5", "Z80", 3579545);
+SHOT_MACHINE(msx1, "MSX1 (PAL)", "Z80", 3579545);
+SHOT_MACHINE(sapi1, "SAPI-1", "i8080", 2000000);
+SHOT_MACHINE(mz800, "Sharp MZ-800", "Z80", 3546895);
+const machine_iface_t *const machine_list[] = { &ondra, &pmd85, &sordm5, &msx1, &sapi1, &mz800 };
+const int machine_count = 6;
 
 // Zpět z kvantovaného kanálu na 0..255; profil desky dodá vga_color.h.
 static uint8_t chan_to_8bit(uint8_t pixel, unsigned shift, unsigned bits) {
@@ -77,8 +86,8 @@ static int save_ppm(const char *path) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s logo|machines <file.ppm>\n", argv[0]);
+    if (argc != 3 && argc != 4) {
+        fprintf(stderr, "usage: %s logo|machines <file.ppm> [selected machine]\n", argv[0]);
         return 2;
     }
 
@@ -86,7 +95,7 @@ int main(int argc, char **argv) {
         menu_boot_logo();
     } else if (strcmp(argv[1], "machines") == 0) {
         enter_after = 40;
-        menu_select_machine(0);
+        menu_select_machine(argc == 4 ? atoi(argv[3]) : 0);
     } else {
         fprintf(stderr, "unknown screen %s\n", argv[1]);
         return 2;

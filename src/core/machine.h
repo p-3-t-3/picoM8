@@ -78,6 +78,8 @@ typedef struct {
 
 #define MACHINE_LED_MAX 8
 
+struct machine_image;                // platform/machine_images.h
+
 typedef struct {
     const char *name;               // "Ondra SPO 186", "PMD 85.1", ...
     const char *cpu_name;           // PICOM8_CPU_NAME z adaptéru procesoru
@@ -113,6 +115,7 @@ typedef struct {
     const machine_led_t *leds;      // NULL = no LEDs
     uint8_t led_count;              // up to MACHINE_LED_MAX
     uint8_t (*led_state)(void);
+    const struct machine_image *image;  // picture in the machine menu
 } machine_iface_t;
 
 // Seznam strojů, ze kterého se vybírá po úvodní animaci (core/machines.c).

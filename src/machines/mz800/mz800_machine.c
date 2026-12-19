@@ -1,6 +1,7 @@
 #include "mz800.h"
 #include "../../core/machine.h"
 #include "../../cpu/z80/z80_adapter.h"
+#include "../../platform/machine_images.h"
 
 static void mz800_read_input(void) {
     mz800_keyboard_update();
@@ -35,4 +36,5 @@ const machine_iface_t mz800_machine = {
     .reset = mz800_reset,
     .menu = &mz800_menu,
     .tape_status = mz800_tape_status,
+    .image = &machine_image_mz800,
 };

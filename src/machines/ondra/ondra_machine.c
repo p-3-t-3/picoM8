@@ -7,6 +7,7 @@
 #if defined(PICOM8_ENABLE_TAPE) && PICOM8_ENABLE_TAPE
 #include "tape_files.h"
 #endif
+#include "../../platform/machine_images.h"
 #include "vga_color.h"
 
 #define VIDEO_START_TSTATES (40 * 128)
@@ -117,5 +118,6 @@ const machine_iface_t ondra_machine = {
     .menu = &ondra_menu,
     .tape_status = ondra_tape_status,
 #endif
+    .image = &machine_image_ondra,
     .leds = ondra_leds, .led_count = 2, .led_state = ondra_led_state,
 };

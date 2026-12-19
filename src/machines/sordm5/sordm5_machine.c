@@ -1,6 +1,7 @@
 #include "sordm5.h"
 #include "../../core/machine.h"
 #include "../../cpu/z80/z80_adapter.h"
+#include "../../platform/machine_images.h"
 
 static void sordm5_read_input(void) {
     sordm5_keyboard_update();
@@ -23,4 +24,5 @@ const machine_iface_t sordm5_machine = {
     .run_frame = sordm5_run_frame,
     .reset = sordm5_reset,
     .menu = &sordm5_menu,
+    .image = &machine_image_sordm5,
 };

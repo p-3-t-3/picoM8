@@ -1,6 +1,7 @@
 #include "sapi1.h"
 #include "../../cpu/i8080/i8080_adapter.h"
 #include "../../core/hot_sections.h"
+#include "../../platform/machine_images.h"
 #include "vga_color.h"
 
 static int tape_status(machine_tape_status_t *status) {
@@ -46,5 +47,6 @@ const machine_iface_t sapi1_machine = {
     .prepare = sapi1_menu_prepare, .boot = sapi1_bus_boot,
     .read_input = sapi1_keyboard_update, .run_frame = run_frame,
     .reset = sapi1_bus_reset, .menu = &sapi1_menu, .tape_status = tape_status,
+    .image = &machine_image_sapi1,
     .leds = sapi1_leds, .led_count = 2, .led_state = led_state,
 };

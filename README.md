@@ -15,6 +15,17 @@ stroj se spustí.
 Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
 naposledy vybraný stroj zůstává předvolený.
 
+The machine list shows the selected computer's picture, name and CPU on
+the right. The pictures come from the webulators' drawings in `svg/`;
+`python3 scripts/machine_images.py` (Mac, QuickLook) renders them into
+`src/platform/machine_images.c`: cropped to the computer, 148 pixels wide,
+every pixel mapped straight to its nearest board colour, run-length coded;
+each build includes only its board's set (RGB222 about 15 kB, RGB332 about
+18 kB for all six). A hand-drawn `svg/<name>.png` (RGBA, at most 148x102)
+replaces the SVG and is used pixel for pixel, only mapped to the board
+colours. `--preview` also writes `svg/preview/rgb222.png` and
+`rgb332.png`, the pictures at 3x exactly as each board shows them.
+
 <p>
   <img src="docs/img/picom8_logo.png" width="320" alt="Úvodní animace picoM8">
   <img src="docs/img/picom8_vyber_pocitace.png" width="320" alt="Výběr počítače">

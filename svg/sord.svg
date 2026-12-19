@@ -1,0 +1,1033 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   aria-hidden="true"
+   focusable="false"
+   role="img"
+   viewBox="0 0 285.5 182.46001"
+   version="1.1"
+   id="svg71"
+   sodipodi:docname="sord.svg"
+   width="285.5"
+   height="182.46001"
+   inkscape:export-filename="sord.png"
+   inkscape:export-xdpi="49.765324"
+   inkscape:export-ydpi="49.765324"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:c2pa="http://c2pa.org/manifest">
+  <sodipodi:namedview
+     id="namedview71"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     showgrid="false"
+     inkscape:zoom="1.6186542"
+     inkscape:cx="117.69036"
+     inkscape:cy="139.62216"
+     inkscape:window-width="1408"
+     inkscape:window-height="729"
+     inkscape:window-x="0"
+     inkscape:window-y="30"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg71" />
+  <defs
+     id="defs11">
+    <linearGradient
+       id="sord-body"
+       x1="14.368275"
+       x2="14.368275"
+       y1="23.852551"
+       y2="250.552"
+       gradientTransform="scale(1.25276,0.79823751)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#4f504f"
+         id="stop1" />
+      <stop
+         offset="6%"
+         stop-color="#434443"
+         id="stop2" />
+      <stop
+         offset="92%"
+         stop-color="#383938"
+         id="stop3" />
+      <stop
+         offset="100%"
+         stop-color="#262726"
+         id="stop4" />
+    </linearGradient>
+    <linearGradient
+       id="sord-module"
+       x1="7.6404872"
+       x2="7.6404872"
+       y1="44.855778"
+       y2="165.40569"
+       gradientTransform="scale(2.3558708,0.4244715)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#e2e2dc"
+         id="stop5" />
+      <stop
+         offset="100%"
+         stop-color="#cfcfc8"
+         id="stop6" />
+    </linearGradient>
+    <linearGradient
+       id="sord-key"
+       x1="0"
+       x2="0"
+       y1="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#3b3c3e"
+         id="stop7" />
+      <stop
+         offset="82%"
+         stop-color="#2a2b2d"
+         id="stop8" />
+      <stop
+         offset="100%"
+         stop-color="#161718"
+         id="stop9" />
+    </linearGradient>
+    <linearGradient
+       id="sord-shelf-shadow"
+       x1="2.5908163"
+       x2="2.5908163"
+       y1="1064.5294"
+       y2="1118.5664"
+       gradientTransform="matrix(5.4037024,0,0,0.1850583,-14,-18.290001)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#000000"
+         stop-opacity="0.65"
+         id="stop10" />
+      <stop
+         offset="100%"
+         stop-color="#000000"
+         stop-opacity="0"
+         id="stop11" />
+    </linearGradient>
+  </defs>
+  <g
+     id="sord-chassis"
+     transform="translate(-17.25,-18.290001)">
+    <rect
+       fill="url(#sord-body)"
+       height="180.96001"
+       rx="3"
+       width="284"
+       x="18"
+       y="19.040001"
+       id="rect11"
+       style="fill:#353635;fill-opacity:1" />
+    <path
+       d="M 18,70.21 V 22.04 a 3,3 0 0 1 3,-3 h 278 a 3,3 0 0 1 3,3 v 48.17 z"
+       fill="url(#sord-module)"
+       id="path11"
+       style="fill:#9b9b87;fill-opacity:1" />
+    <rect
+       fill="#e7b51c"
+       height="1.8"
+       width="282.5"
+       x="18.75"
+       y="68.610001"
+       id="rect12" />
+    <rect
+       fill="none"
+       height="180.96001"
+       rx="3"
+       stroke="#1b1c1b"
+       stroke-width="1.5"
+       width="284"
+       x="18"
+       y="19.040001"
+       id="rect13"
+       style="stroke:#fefefe;stroke-opacity:1" />
+    <line
+       stroke="#606160"
+       stroke-width="0.8"
+       x1="21"
+       x2="299"
+       y1="71.610001"
+       y2="71.610001"
+       id="line13" />
+    <g
+       id="sord-branding">
+      <g
+         fill="none"
+         id="sord-logo-m5"
+         stroke="#2d302e"
+         stroke-linecap="round"
+         stroke-linejoin="round"
+         stroke-width="11"
+         transform="matrix(0.04,0,0,0.04,29,21.52)">
+        <path
+           d="M 130,258 V 64 m 0,52 a 72,54 0 0 1 144,0 v 146 m 0,-146 a 72,54 0 0 1 144,0 v 146"
+           id="path13" />
+        <path
+           d="m 570,72 146,-2 m -146,2 -8,68 c 88,-22 150,50 148,150 -2,100 -90,168 -192,170"
+           id="path14" />
+        <rect
+           fill="#4f5451"
+           height="64"
+           stroke="none"
+           width="74"
+           x="458"
+           y="198"
+           id="rect14" />
+      </g>
+      <text
+         fill="none"
+         font-family="'Arial Black', Arial, Helvetica, sans-serif"
+         font-size="5.4px"
+         font-weight="900"
+         letter-spacing="1.3"
+         stroke="#eceeec"
+         stroke-width="0.45"
+         x="32.509998"
+         y="100.47"
+         id="text14">SORD</text>
+      <text
+         fill="#d6d8d6"
+         font-family="Arial, Helvetica, sans-serif"
+         font-size="2.3px"
+         letter-spacing="0.15"
+         x="68.660004"
+         y="100.16"
+         id="text15">SORD COMPUTER SYSTEMS INC</text>
+    </g>
+    <polygon
+       fill="#353635"
+       points="27,103.28 188.13,103.28 200.84,92.05 293,92.05 293,183.46 27,183.46 "
+       stroke="#202120"
+       stroke-linejoin="round"
+       stroke-width="0.9"
+       id="polygon15"
+       style="fill:#353635;fill-opacity:1;stroke:#010101;stroke-opacity:1" />
+    <rect
+       fill="#2c2d2c"
+       height="6.2399998"
+       rx="0.80000001"
+       stroke="#5a5b5a"
+       stroke-width="0.4"
+       width="28.6"
+       x="243.42"
+       y="100.78"
+       id="rect15"
+       style="stroke:none" />
+    <text
+       fill="#dcdedc"
+       font-family="Arial, Helvetica, sans-serif"
+       font-size="2.6px"
+       letter-spacing="0.2"
+       text-anchor="middle"
+       x="252.96001"
+       y="105.15"
+       id="text16">POWER</text>
+    <rect
+       fill="#5a1f1c"
+       height="2.8099999"
+       rx="0.40000001"
+       stroke="#161716"
+       stroke-width="0.3"
+       width="5.7199998"
+       x="263.76001"
+       y="102.34"
+       id="rect16"
+       style="stroke:none;fill:#be1d17;fill-opacity:1" />
+  </g>
+  <g
+     fill="#f4f4f4"
+     font-family="Arial, Helvetica, sans-serif"
+     font-weight="bold"
+     id="sord-keyboard"
+     transform="translate(-17.25,-18.290001)"
+     style="display:inline">
+    <path
+       d="m 51.62,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path16"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="54.419998"
+       y="123.16"
+       id="text17">1</text>
+    <path
+       d="m 67.66,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path17"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="70.459999"
+       y="123.16"
+       id="text18">2</text>
+    <path
+       d="m 83.7,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path18"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="86.5"
+       y="123.16"
+       id="text19">3</text>
+    <path
+       d="m 99.74,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path19"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="102.54"
+       y="123.16"
+       id="text20">4</text>
+    <path
+       d="m 115.78,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path20"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="118.58"
+       y="123.16"
+       id="text21">5</text>
+    <path
+       d="m 131.82,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path21"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="134.62"
+       y="123.16"
+       id="text22">6</text>
+    <path
+       d="m 147.86,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path22"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="150.66"
+       y="123.16"
+       id="text23">7</text>
+    <path
+       d="m 163.9,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path23"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="166.7"
+       y="123.16"
+       id="text24">8</text>
+    <path
+       d="m 179.94,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path24"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="182.74001"
+       y="123.16"
+       id="text25">9</text>
+    <path
+       d="m 195.98,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path25"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="198.78"
+       y="123.16"
+       id="text26">0</text>
+    <path
+       d="m 212.02,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path26"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="214.82001"
+       y="123.16"
+       id="text27">-</text>
+    <path
+       d="m 228.06,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path27"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="230.86"
+       y="123.16"
+       id="text28">^</text>
+    <path
+       d="m 244.1,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path28"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="246.89999"
+       y="123.16"
+       id="text29">\</text>
+    <path
+       d="m 262.39,113.26 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path29"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="266.79001"
+       y="120.66"
+       id="text30">RESET</text>
+    <path
+       d="m 42.8,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path30"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="47.200001"
+       y="136.58"
+       id="text31">FUNC</text>
+    <path
+       d="m 58.84,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path31"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="61.639999"
+       y="139.08"
+       id="text32">Q</text>
+    <path
+       d="m 74.88,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path32"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="77.68"
+       y="139.08"
+       id="text33">W</text>
+    <path
+       d="m 90.92,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path33"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="93.720001"
+       y="139.08"
+       id="text34">E</text>
+    <path
+       d="m 106.96,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path34"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="109.76"
+       y="139.08"
+       id="text35">R</text>
+    <path
+       d="m 123,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 H 123 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path35"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="125.8"
+       y="139.08"
+       id="text36">T</text>
+    <path
+       d="m 139.04,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path36"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="141.84"
+       y="139.08"
+       id="text37">Y</text>
+    <path
+       d="m 155.08,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path37"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="157.88"
+       y="139.08"
+       id="text38">U</text>
+    <path
+       d="m 171.12,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path38"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="173.92"
+       y="139.08"
+       id="text39">I</text>
+    <path
+       d="m 187.16,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path39"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="189.96001"
+       y="139.08"
+       id="text40">O</text>
+    <path
+       d="m 203.2,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path40"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="206"
+       y="139.08"
+       id="text41">P</text>
+    <path
+       d="m 219.24,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path41"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="222.03999"
+       y="139.08"
+       id="text42">@</text>
+    <path
+       d="m 235.28,129.18 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path42"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="238.08"
+       y="139.08"
+       id="text43">[</text>
+    <path
+       d="m 252.92,129.18 h 19.38 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -17.58 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path43"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="261.81"
+       y="136.58"
+       id="text44">RETURN</text>
+    <path
+       d="m 45.37,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path44"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="49.77"
+       y="152.17999"
+       id="text45">CTRL</text>
+    <path
+       d="m 61.73,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path45"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="64.529999"
+       y="154.67999"
+       id="text46">A</text>
+    <path
+       d="m 77.77,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path46"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="80.57"
+       y="154.67999"
+       id="text47">S</text>
+    <path
+       d="m 93.81,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path47"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="96.610001"
+       y="154.67999"
+       id="text48">D</text>
+    <path
+       d="m 109.85,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path48"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="112.65"
+       y="154.67999"
+       id="text49">F</text>
+    <path
+       d="m 125.89,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path49"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="128.69"
+       y="154.67999"
+       id="text50">G</text>
+    <path
+       d="m 141.93,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path50"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="144.73"
+       y="154.67999"
+       id="text51">H</text>
+    <path
+       d="m 157.97,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path51"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="160.77"
+       y="154.67999"
+       id="text52">J</text>
+    <path
+       d="m 174.01,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path52"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="176.81"
+       y="154.67999"
+       id="text53">K</text>
+    <path
+       d="m 190.05,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path53"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="192.85001"
+       y="154.67999"
+       id="text54">L</text>
+    <path
+       d="m 208.01,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path54"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="210.81"
+       y="154.67999"
+       id="text55">;</text>
+    <path
+       d="m 224.05,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path55"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="226.85001"
+       y="154.67999"
+       id="text56">:</text>
+    <path
+       d="m 240.09,144.78 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path56"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="242.89"
+       y="154.67999"
+       id="text57">]</text>
+    <path
+       d="m 257.74,144.78 h 14.89 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -13.09 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path57"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="264.38"
+       y="152.17999"
+       id="text58">SPACE</text>
+    <path
+       d="m 45.37,160.69 h 15.85 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 H 45.37 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path58"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="52.5"
+       y="168.09"
+       id="text59">SHIFT</text>
+    <path
+       d="m 68.95,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path59"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="71.75"
+       y="170.59"
+       id="text60">Z</text>
+    <path
+       d="m 84.99,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path60"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="87.790001"
+       y="170.59"
+       id="text61">X</text>
+    <path
+       d="m 101.03,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path61"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="103.83"
+       y="170.59"
+       id="text62">C</text>
+    <path
+       d="m 117.07,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path62"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="119.87"
+       y="170.59"
+       id="text63">V</text>
+    <path
+       d="m 133.11,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path63"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="135.91"
+       y="170.59"
+       id="text64">B</text>
+    <path
+       d="m 149.15,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path64"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="151.95"
+       y="170.59"
+       id="text65">N</text>
+    <path
+       d="m 165.19,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path65"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="167.99001"
+       y="170.59"
+       id="text66">M</text>
+    <path
+       d="m 181.23,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path66"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="184.03"
+       y="170.59"
+       id="text67">,</text>
+    <path
+       d="m 197.27,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path67"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="200.07001"
+       y="170.59"
+       id="text68">.</text>
+    <path
+       d="m 213.31,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path68"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="216.11"
+       y="170.59"
+       id="text69">/</text>
+    <path
+       d="m 229.35,160.69 h 10.4 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -8.6 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path69"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="6px"
+       text-anchor="middle"
+       x="232.14999"
+       y="170.59"
+       id="text70">_</text>
+    <path
+       d="m 245.87,160.69 h 14.25 q 1.6,0 1.6,1.6 v 7.48 l -3.4,3.4 h -12.45 q -1.6,0 -1.6,-1.6 v -9.28 q 0,-1.6 1.6,-1.6 z"
+       fill="url(#sord-key)"
+       stroke="#0c0c0d"
+       stroke-linejoin="round"
+       stroke-width="0.6"
+       id="path70"
+       style="fill:#0c0c0d;fill-opacity:1" />
+    <text
+       font-size="3.2px"
+       text-anchor="middle"
+       x="252.19"
+       y="168.09"
+       id="text71">SHIFT</text>
+  </g>
+  <metadata
+     id="metadata71">
+    <c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToyZjViODc4NC1lYjdhLTQxYjktYmFkYy0zZWRiOTkxN2JhODUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaIaqe4sJvdGaHM5Jfc28rcwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDoyN2ZkMTFkOS0zYjBiLTQxYWEtODE4MC02ZmZiZjE4YjU1ZTZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo3Bb6TCNA3gWdr1Dvb7qp7gAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggfvEJ5r3WEag+Mdo5nsaFRTT7KPflH6SmOpQQ0sUDDEikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaFd3JpBLIN/5HXtTxsgaL7wAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIKaqRguzrDu4pr8VCKQbyqNMfbty319UvBP54N/mOMCSZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GVOXZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjJmNWI4Nzg0LWViN2EtNDFiOS1iYWRjLTNlZGI5OTE3YmE4NS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmI0ZDc3ODRjLWUwNmMtNGUyZC04NjdhLTQ2NzExN2Q3MWI0YnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB+8QnmvdYRqD4x2jmexoVFNPso9+UfpKY6lBDSxQMMSKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggvISfMSGKZe7vwZSZ+RdpczW4VcyKprICEF41iYZ/fTeiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggOp2qS51IVtQdL1Mys2IHR0vPPwVTqdPWbONm1c+GTil0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQDrDfvnYwExkE5fs0bYAXmWFv8k9t/kV4t421lDIGYtEdlaqx1QmL4xAdKeBMSbeQN9wkPPFsF2CJ+KENpU1DiA=</c2pa:manifest>
+  </metadata>
+</svg>

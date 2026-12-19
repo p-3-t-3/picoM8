@@ -11,6 +11,7 @@ OBJS := host_main.c \
         $(SRC)/machines/ondra/ondra_bus.c \
         $(SRC)/machines/ondra/ondra_video.c \
         $(SRC)/machines/ondra/ondra_machine.c \
+        $(SRC)/platform/machine_images.c \
         $(SRC)/machines/ondra/rom_tesla_v5_a.c \
         $(SRC)/machines/ondra/rom_tesla_v5_b.c \
         $(SRC)/machines/ondra/ondra_keyboard.c \
@@ -76,7 +77,8 @@ SAPI1_REFERENCE ?= $(HOME)/Vyvoj/webulators/sapi1
 SAPI1_SRCS := $(addprefix $(SRC)/machines/sapi1/,sapi1_config.c sapi1_bus.c \
     sapi1_keyboard.c sapi1_video.c sapi1_machine.c sapi1_tape.c sapi1_roms.c)
 SAPI1_OBJS := $(patsubst $(SRC)/%.c,.sapi1-test/%.o,$(SAPI1_SRCS)) \
-    .sapi1-test/cpu/i8080/i8080_core.o .sapi1-test/core/machine_ram.o .sapi1-test/core/video.o
+    .sapi1-test/cpu/i8080/i8080_core.o .sapi1-test/core/machine_ram.o .sapi1-test/core/video.o \
+    .sapi1-test/platform/machine_images.o
 .sapi1-test/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -I$(SRC) -MMD -MP -c -o $@ $<
@@ -85,7 +87,7 @@ SAPI1_OBJS := $(patsubst $(SRC)/%.c,.sapi1-test/%.o,$(SAPI1_SRCS)) \
 sapi1_test: sapi1_test.c $(SAPI1_SRCS) $(SRC)/machines/sapi1/sapi1.h \
             $(SRC)/cpu/i8080/i8080_core.c $(SRC)/cpu/i8080/i8080.h
 	@mkdir -p .sapi1-test
-	$(CC) $(CFLAGS) -o $@ sapi1_test.c $(SAPI1_SRCS) \
+	$(CC) $(CFLAGS) -o $@ sapi1_test.c $(SAPI1_SRCS) $(SRC)/platform/machine_images.c \
 		$(SRC)/cpu/i8080/i8080_core.c $(SRC)/core/machine_ram.c \
 		$(SRC)/core/video.c $(SRC)/platform/usb_keyboard_input.c
 
@@ -123,7 +125,8 @@ ESNAP_C := core/machine_ram.c core/video.c core/esnap.c cpu/z80/z80_core.c cpu/z
          cpu/z80/z80_tables.c machines/ondra/ondra_bus.c machines/ondra/ondra_machine.c \
          machines/ondra/ondra_video.c machines/ondra/ondra_keyboard.c \
          machines/ondra/ondra_snapshot_codec.c machines/ondra/rom_tesla_v5_a.c \
-         machines/ondra/rom_tesla_v5_b.c devices/sn76489.c devices/ay8910.c
+         machines/ondra/rom_tesla_v5_b.c devices/sn76489.c devices/ay8910.c \
+         platform/machine_images.c
 ESNAP_OBJS := $(addprefix .esnap-obj/,$(ESNAP_C:.c=.o))
 .esnap-obj/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)
@@ -331,7 +334,8 @@ PMD85_TEST_C := host_main.c $(SRC)/core/machine_ram.c $(SRC)/core/video.c \
     $(SRC)/cpu/i8080/i8080_core.c $(SRC)/platform/usb_keyboard_input.c \
     $(SRC)/machines/pmd85/pmd85_machine.c $(SRC)/machines/pmd85/pmd85_menu.c \
     $(SRC)/machines/pmd85/pmd85_keyboard.c $(SRC)/machines/pmd85/pmd85_video.c \
-    $(SRC)/machines/pmd85/rom_monit1.c $(SRC)/platform/sd_pick.c settings_stub.c
+    $(SRC)/machines/pmd85/rom_monit1.c $(SRC)/platform/sd_pick.c \
+    $(SRC)/platform/machine_images.c settings_stub.c
 PMD85_TEST_CPP := $(SRC)/machines/pmd85/pmd85_storage.cpp \
     $(SRC)/machines/pmd85/pmd85_module.cpp $(SRC)/machines/pmd85/pmd85_tape.cpp
 PMD85_TEST_FLAGS := $(CFLAGS) -DPICOM8_PMD85_MODEL_TEST -DPICOM8_ENABLE_AUDIO=1
@@ -403,7 +407,8 @@ picoM8host: $(OBJS) pico.h
 	$(CC) $(CFLAGS) -o $@ $(OBJS)
 
 # Snímky sdíleného menu; skutečný menu.c nad náhradou VGA a USB.
-MENU_OBJS := menushot.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c
+MENU_OBJS := menushot.c $(SRC)/platform/menu.c $(SRC)/platform/fb_draw.c \
+             $(SRC)/platform/machine_images.c
 
 menushot: $(MENU_OBJS) pico/stdlib.h
 	$(CC) $(CFLAGS) -o $@ $(MENU_OBJS)
@@ -411,7 +416,7 @@ menushot: $(MENU_OBJS) pico/stdlib.h
 # Obrázky do dokumentace (SVGA zvětšuje framebuffer 2x).
 docs-img: menushot
 	./menushot logo logo.ppm
-	./menushot machines machines.ppm
+	./menushot machines machines.ppm 5
 	python3 pgm2png.py --scale 2 logo.ppm machines.ppm
 	mkdir -p ../../docs/img
 	mv logo.png ../../docs/img/picom8_logo.png
