@@ -1,70 +1,75 @@
 #!/usr/bin/env python3
-"""Computer pictures for the machine menu: svg/*.svg -> src/platform/machine_images.c
+"""Computer pictures for the machine menu: pictures/*.png -> src/platform/machine_images.c
 
-Run on a Mac after changing a picture (it is not part of the build; the
-generated C file is committed):
+Run after changing a picture (it is not part of the build; the generated C
+file is committed). Plain Python 3, no extra packages:
 
     python3 scripts/machine_images.py            # writes the C file
-    python3 scripts/machine_images.py --preview  # also svg/preview/*.png
+    python3 scripts/machine_images.py --preview  # also pictures/preview/*.png
 
-A hand-drawn picture wins: svg/<name>.png (RGBA, at most IMAGE_W x
-IMAGE_H) is taken pixel for pixel, only mapped to the board colours. The SVG
-is the fallback for computers without one; a larger PNG is ignored.
+Each computer is a hand-drawn pictures/<machine>.png, at most IMAGE_W x
+IMAGE_H (148 x 102) pixels, taken pixel for pixel without any scaling.
+Any 8-bit PNG works (RGB, RGBA, grey, or indexed with or without
+transparency; not interlaced). A pixel with alpha below 50 % is background
+(the menu's black); every other pixel goes to its nearest board colour
+(luma first, hue kept), separately for RGB222 and RGB332, and each build
+includes its own board's data. Draw with the board colours (components
+0/85/170/255 for RGB222) to see exactly what the 64-colour board shows:
+the script lists how many colours of each picture are not on a board's
+grid. A missing or too large picture leaves that computer without one.
 
 The preview sheets show every picture exactly as each board draws it
 (RGB222 and RGB332 colours, 3x like the menu on the XGA screen).
 
-QuickLook (qlmanage) renders each SVG at 4x the target size on white; the
-script flood-fills that background from the border, crops to the computer,
-averages it down to fit IMAGE_W x IMAGE_H and darkens the edges onto the
-black menu background. Every pixel then goes straight to its nearest board
-colour (luma first, hue kept), separately for RGB222 and RGB332; each build
-includes its own board's data. A picture's palette lists the board colours
-it uses (index 0 = keep the background); one byte holds an index in bits
-0-6, bit 7 set means a byte with the run length - 2 follows.
+A picture's palette lists the board colours it uses (index 0 = keep the
+background); one byte holds an index in bits 0-6, bit 7 set means a byte
+with the run length - 2 follows.
 """
 import os
 import struct
-import subprocess
 import sys
-import tempfile
 import zlib
 
-IMAGE_W, IMAGE_H = 148, 102          # the box a computer is fitted into
-RENDER = 4                           # render at 4x, then average
+IMAGE_W, IMAGE_H = 148, 102          # the menu's picture box
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SVG_DIR = os.path.join(ROOT, "svg")
+PICTURE_DIR = os.path.join(ROOT, "pictures")
 OUT = os.path.join(ROOT, "src", "platform", "machine_images.c")
-PREVIEW_DIR = os.path.join(SVG_DIR, "preview")
+PREVIEW_DIR = os.path.join(PICTURE_DIR, "preview")
 PREVIEW_SCALE = 3
 
-# picoM8 machine -> picture (only machines picoM8 emulates)
-PICTURES = [
-    ("ondra", "ondra.svg"),
-    ("pmd85", "pmd.svg"),
-    ("sapi1", "sapi.svg"),
-    ("sordm5", "sord.svg"),
-    ("msx1", "msx1.svg"),
-    ("mz800", "mz800.svg"),
-]
+# picoM8 machines, in menu order; the picture is pictures/<machine>.png
+MACHINES = ["ondra", "pmd85", "sapi1", "sordm5", "msx1", "mz800"]
 
 
 def read_png(path):
-    """8-bit RGBA PNG (what QuickLook writes) -> (w, h, rows of RGBA tuples)."""
+    """8-bit (or indexed 1/2/4-bit) PNG -> (w, h, rows of (r, g, b, a))."""
     data = open(path, "rb").read()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n"
-    pos, idat, w = 8, b"", 0
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG file")
+    pos, idat, plte, trns = 8, b"", b"", b""
+    w = h = depth = ctype = 0
     while pos < len(data):
         n, = struct.unpack(">I", data[pos:pos + 4])
         kind, chunk = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
         pos += 12 + n
         if kind == b"IHDR":
-            w, h, depth, ctype = struct.unpack(">IIBB", chunk[:10])
-            assert depth == 8 and ctype == 6, "expected RGBA PNG"
+            w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", chunk[:13])
+            if interlace:
+                raise ValueError("interlaced PNG; save it without interlacing")
+        elif kind == b"PLTE":
+            plte = chunk
+        elif kind == b"tRNS":
+            trns = chunk
         elif kind == b"IDAT":
             idat += chunk
-    raw, bpp, stride = zlib.decompress(idat), 4, w * 4
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ctype)
+    if channels is None or (depth != 8 and not (ctype == 3 and depth in (1, 2, 4))):
+        raise ValueError("unsupported PNG (%d-bit, colour type %d); save as 8-bit"
+                         % (depth, ctype))
+    bits = depth * channels
+    bpp, stride = max(1, bits // 8), (w * bits + 7) // 8
+    raw = zlib.decompress(idat)
     rows, prev, i = [], bytearray(stride), 0
     for _ in range(h):
         f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
@@ -80,81 +85,47 @@ def read_png(path):
                 p = a + b - c
                 pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
                 line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        rows.append(line)
         prev = line
+        row = []
+        for x in range(w):
+            if ctype == 3:
+                per = 8 // depth
+                k = (line[x // per] >> ((per - 1 - x % per) * depth)) & ((1 << depth) - 1)
+                r, g, b = plte[k * 3:k * 3 + 3]
+                row.append((r, g, b, trns[k] if k < len(trns) else 255))
+            elif ctype == 0:
+                v = line[x]
+                row.append((v, v, v, 0 if trns and v == struct.unpack(">H", trns[:2])[0] else 255))
+            elif ctype == 4:
+                row.append((line[x * 2], line[x * 2], line[x * 2], line[x * 2 + 1]))
+            elif ctype == 2:
+                r, g, b = line[x * 3:x * 3 + 3]
+                key = trns and (r, g, b) == struct.unpack(">HHH", trns[:6])
+                row.append((r, g, b, 0 if key else 255))
+            else:
+                row.append(tuple(line[x * 4:x * 4 + 4]))
+        rows.append(row)
     return w, h, rows
 
 
-def render(svg):
-    """SVG -> list of rows of premultiplied (r, g, b, alpha) floats, cropped to
-    the computer and scaled to fit IMAGE_W x IMAGE_H."""
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["qlmanage", "-t", "-s", str(IMAGE_W * RENDER), "-o", tmp, svg],
-                       check=True, capture_output=True)
-        png = os.path.join(tmp, os.path.basename(svg) + ".png")
-        w, h, rows = read_png(png)
-    # QuickLook paints the background white: flood-fill near-white pixels from
-    # the border (white keys inside the body stay), the rest is the computer.
-    def light(x, y):
-        o = x * 4
-        return min(rows[y][o], rows[y][o + 1], rows[y][o + 2]) >= 236
-    back = bytearray(w * h)
-    stack = [(x, y) for x in range(w) for y in (0, h - 1)] + \
-            [(x, y) for y in range(h) for x in (0, w - 1)]
-    while stack:
-        x, y = stack.pop()
-        if back[y * w + x] or not light(x, y):
-            continue
-        back[y * w + x] = 1
-        if x > 0: stack.append((x - 1, y))
-        if x < w - 1: stack.append((x + 1, y))
-        if y > 0: stack.append((x, y - 1))
-        if y < h - 1: stack.append((x, y + 1))
-    ys = [y for y in range(h) if any(not back[y * w + x] for x in range(w))]
-    xs = [x for x in range(w) if any(not back[y * w + x] for y in range(h))]
-    x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
-    scale = max((x1 - x0) / IMAGE_W, (y1 - y0) / IMAGE_H)
-    ow, oh = int((x1 - x0) / scale), int((y1 - y0) / scale)
-    out = []
-    for y in range(oh):
-        row = []
-        for x in range(ow):
-            r = g = b = a = n = 0
-            for yy in range(y0 + int(y * scale), y0 + int((y + 1) * scale)):
-                line = rows[yy]
-                for xx in range(x0 + int(x * scale), x0 + int((x + 1) * scale)):
-                    n += 1
-                    if back[yy * w + xx]:
-                        continue
-                    r += line[xx * 4]; g += line[xx * 4 + 1]; b += line[xx * 4 + 2]
-                    a += 1
-            # Premultiplied average = the computer over the black background.
-            row.append((r / n, g / n, b / n, a / n))
-        out.append(row)
-    return out
-
-
-def load_png(path):
-    """Hand-drawn PNG at menu size -> premultiplied rows (no resampling), or
-    None when it does not fit the box."""
-    w, h, rows = read_png(path)
+def picture(name):
+    """pictures/<name>.png -> (file name, rows of (r, g, b) or None for
+    background), or (file name, None) when there is no usable picture."""
+    file = name + ".png"
+    path = os.path.join(PICTURE_DIR, file)
+    if not os.path.exists(path):
+        print("warning: no pictures/%s, %s gets no picture" % (file, name))
+        return file, None
+    try:
+        w, h, rows = read_png(path)
+    except (ValueError, zlib.error) as e:
+        print("warning: pictures/%s: %s; %s gets no picture" % (file, e, name))
+        return file, None
     if w > IMAGE_W or h > IMAGE_H:
-        print("skip", os.path.relpath(path, ROOT), "(%dx%d is larger than %dx%d)"
-              % (w, h, IMAGE_W, IMAGE_H))
-        return None
-    return [[(line[x * 4] * line[x * 4 + 3] / 255.0, line[x * 4 + 1] * line[x * 4 + 3] / 255.0,
-              line[x * 4 + 2] * line[x * 4 + 3] / 255.0, line[x * 4 + 3] / 255.0)
-             for x in range(w)] for line in rows]
-
-
-def picture(svg):
-    """svg/<name>.png when hand-drawn at menu size, else the rendered SVG."""
-    png = os.path.join(SVG_DIR, os.path.splitext(svg)[0] + ".png")
-    if os.path.exists(png):
-        image = load_png(png)
-        if image is not None:
-            return os.path.basename(png), image
-    return svg, render(os.path.join(SVG_DIR, svg))
+        print("warning: pictures/%s is %dx%d, larger than %dx%d; %s gets no picture"
+              % (file, w, h, IMAGE_W, IMAGE_H, name))
+        return file, None
+    return file, [[(r, g, b) if a >= 128 else None for r, g, b, a in row] for row in rows]
 
 
 # Board colours: picoM8's VGA_RGB() quantisation per profile, and the
@@ -185,16 +156,21 @@ def nearest(colour, board):
     return min(board, key=dist)[0]
 
 
+def off_grid(image, board):
+    """Colours of a picture that are not exactly a board colour."""
+    exact = set(rgb for _, rgb in board)
+    return len(set(c for row in image for c in row if c is not None and c not in exact))
+
+
 def encode(image, board):
     """One board: (palette of board codes, run bytes)."""
     cache, palette, index_of = {}, [0], {}
     pixels = []
     for row in image:
-        for r, g, b, a in row:
-            if a < 0.25:
+        for key in row:
+            if key is None:
                 pixels.append(0)
                 continue
-            key = (int(r), int(g), int(b))     # edges stay premultiplied (darker)
             if key not in cache:
                 cache[key] = nearest(key, board)
             code = cache[key]
@@ -254,6 +230,8 @@ def write_previews(pictures):
     cell_w, cell_h, cols = IMAGE_W * PREVIEW_SCALE + 8, IMAGE_H * PREVIEW_SCALE + 8, 2
     for bits, label in ((6, "rgb222"), (8, "rgb332")):
         pics = pictures[label]
+        if not pics:
+            continue
         rows = (len(pics) + cols - 1) // cols
         sheet = [(40, 40, 40)] * (cell_w * cols * cell_h * rows)
         for t, (w, h, palette, runs) in enumerate(pics):
@@ -273,9 +251,9 @@ def write_previews(pictures):
 
 def main():
     boards = (("rgb222", 6, board_colours(6)), ("rgb332", 8, board_colours(8)))
-    images = [(name,) + picture(svg) for name, svg in PICTURES]
+    images = [(name,) + picture(name) for name in MACHINES]
     lines = [
-        "// machine_images.c - GENERATED by scripts/machine_images.py from svg/;",
+        "// machine_images.c - GENERATED by scripts/machine_images.py from pictures/;",
         "// do not edit. Computer pictures for the machine menu, per board.",
         '#include "machine_images.h"',
         '#include "vga_color.h"',
@@ -286,7 +264,11 @@ def main():
         lines.append("#%s PICOM8_VGA_RGB_BITS == %d" % ("if" if bits == 6 else "elif", bits))
         lines.append("")
         total, previews[label] = 0, []
-        for name, svg, image in images:
+        for name, file, image in images:
+            if image is None:
+                lines.append("const machine_image_t machine_image_%s = { 0 };   // no picture" % name)
+                lines.append("")
+                continue
             palette, runs = encode(image, board)
             w, h = len(image[0]), len(image)
             total += len(runs) + len(palette)
@@ -302,8 +284,10 @@ def main():
             lines.append("    .runs = %s_runs, .run_count = %d," % (name, len(runs)))
             lines.append("};")
             lines.append("")
-            print("%s %-8s %-10s %dx%d, %2d colours, %5d bytes" % (
-                label, name, svg, w, h, len(palette) - 1, len(runs) + len(palette)))
+            off = off_grid(image, board)
+            print("%s %-8s %-11s %dx%d, %2d colours, %5d bytes%s" % (
+                label, name, file, w, h, len(palette) - 1, len(runs) + len(palette),
+                ", %d colours off the board grid" % off if off else ""))
         print("%s total %d bytes" % (label, total))
     lines.append("#endif")
     open(OUT, "w").write("\n".join(lines) + "\n")

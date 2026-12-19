@@ -64,4 +64,4 @@ tools/host/.mz800-test/
 tools/host/z80_zex_test
 tools/host/vga_wide_pack_test
 __pycache__/
-svg/preview/
+pictures/preview/

@@ -16,14 +16,17 @@ Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
 naposledy vybraný stroj zůstává předvolený.
 
 The machine list shows the selected computer's picture, name and CPU on
-the right. The pictures come from the webulators' drawings in `svg/`;
-`python3 scripts/machine_images.py` (Mac, QuickLook) renders them into
-`src/platform/machine_images.c`: cropped to the computer, 148 pixels wide,
-every pixel mapped straight to its nearest board colour, run-length coded;
-each build includes only its board's set (RGB222 about 15 kB, RGB332 about
-18 kB for all six). A hand-drawn `svg/<name>.png` (RGBA, at most 148x102)
-replaces the SVG and is used pixel for pixel, only mapped to the board
-colours. `--preview` also writes `svg/preview/rgb222.png` and
+the right. The pictures are hand-drawn PNGs in `pictures/`, one per
+computer named after the machine (`ondra.png`, `pmd85.png`, `sapi1.png`,
+`sordm5.png`, `msx1.png`, `mz800.png`), at most 148x102 pixels.
+`python3 scripts/machine_images.py` turns them into
+`src/platform/machine_images.c`: pixel for pixel, no scaling, transparent
+pixels (alpha below 50 %) left as the black background, every other pixel
+mapped to its nearest board colour and run-length coded; each build
+includes only its board's set. Drawing with the RGB222 colours (each
+component 0, 85, 170 or 255) shows exactly what the 64-colour board
+draws; the script reports how many colours of each picture are off a
+board's grid. `--preview` also writes `pictures/preview/rgb222.png` and
 `rgb332.png`, the pictures at 3x exactly as each board shows them.
 
 <p>
