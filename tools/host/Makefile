@@ -53,7 +53,7 @@ test-beeper-timing: beeper_timing_test
 audio_batch_test: audio_batch_test.c beeper_timing_test.c $(SRC)/devices/sn76489.c \
                    $(SRC)/devices/sn76489.h $(SRC)/devices/ay8910.c
 	$(CC) -I../../ports/raspi/src/compat $(CFLAGS) -DPICOM8_AUDIO_BATCH=1 \
-		-o $@ audio_batch_test.c $(SRC)/devices/ay8910.c
+		-o $@ audio_batch_test.c $(SRC)/devices/ay8910.c -lm
 test-audio-batch: audio_batch_test
 	./audio_batch_test
 .PHONY: test-audio-batch

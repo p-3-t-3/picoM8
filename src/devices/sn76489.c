@@ -28,6 +28,11 @@
     (ONDRA_CASSETTE_CPU_HZ / SN76489_SAMPLE_HZ)
 #define ONDRA_CASSETTE_MIX_HIGH 384u
 #define ONDRA_TONE_MIX_HIGH 384
+// Multivibrator V15/V16 (webulator model, advice of Milan Ptáček): every
+// change of the tone latch to a non-zero tone fires one positive half-sine
+// pulse of 0.2 ms; a tone still held afterwards runs free at its pitch.
+#define ONDRA_BURST_TSTATES 400u            // 0.2 ms at 2 MHz
+#define ONDRA_BURST_SHIFT 3u                // pulse table step: 8 T-states
 
 #define SAMPLE_FIFO_SIZE 2048u
 #define SAMPLE_FIFO_MASK (SAMPLE_FIFO_SIZE - 1u)
@@ -72,6 +77,7 @@ typedef struct {
     uint8_t cassette_phase_tstates;
     int32_t ondra_mix_accum;
     uint32_t ondra_phase;
+    uint16_t ondra_burst_t;     // T-states into the pulse; BURST = none
     volatile uint8_t pmd85_bits;
     volatile uint8_t pmd85_pending_bits;
     volatile uint8_t pmd85_bits_dirty;
@@ -191,6 +197,35 @@ static const uint32_t PICOM8_HOT_DATA ondra_tone_steps[8] = {
 
 static inline uint32_t ondra_tone_step_per_tstate(uint8_t tone) {
     return ondra_tone_steps[tone & 7u];
+}
+
+// Pulse amplitude for each 8 T-state step: 384 * sin(pi * (i + 0.5) / 50).
+static const int16_t PICOM8_HOT_DATA
+ondra_burst_shape[ONDRA_BURST_TSTATES >> ONDRA_BURST_SHIFT] = {
+    12, 36, 60, 84, 107, 130, 153, 174, 195, 216,
+    235, 254, 272, 288, 303, 318, 331, 342, 352, 361,
+    369, 375, 379, 382, 384, 384, 382, 379, 375, 369,
+    361, 352, 342, 331, 318, 303, 288, 272, 254, 235,
+    216, 195, 174, 153, 130, 107, 84, 60, 36, 12,
+};
+
+// The pulse for up to `left` T-states; returns the T-states it used. When
+// it ends, the free-running square wave starts with its low half.
+static inline uint32_t ondra_burst_run(uint32_t left) {
+    uint32_t used = 0;
+    while (left && psg.ondra_burst_t < ONDRA_BURST_TSTATES) {
+        uint32_t t = psg.ondra_burst_t;
+        uint32_t step_left = (1u << ONDRA_BURST_SHIFT) -
+                             (t & ((1u << ONDRA_BURST_SHIFT) - 1u));
+        uint32_t part = left < step_left ? left : step_left;
+        psg.ondra_mix_accum +=
+            (int32_t)ondra_burst_shape[t >> ONDRA_BURST_SHIFT] * (int32_t)part;
+        psg.ondra_burst_t = (uint16_t)(t + part);
+        used += part;
+        left -= part;
+    }
+    if (psg.ondra_burst_t >= ONDRA_BURST_TSTATES && used) psg.ondra_phase = 0;
+    return used;
 }
 
 static inline void sample_fifo_clear(void) {
@@ -392,6 +427,7 @@ void sn76489_reset(void) {
     psg.lfsr = 0x10000u;
     psg.noise_out = 1;
     psg.ondra_tone = 0;
+    psg.ondra_burst_t = ONDRA_BURST_TSTATES;
     psg.ondra_cassette = 0;
     psg.tape_monitor_active = 0;
     psg.tape_monitor_level = 0;
@@ -466,7 +502,11 @@ void sn76489_set_ondra_sources(uint8_t tone, uint8_t cassette_level) {
 #endif
     psg_lock_enter();
     if (psg.audio_suspended) psg.suspend_valid = false;
-    psg.ondra_tone = tone & 7u;
+    tone &= 7u;
+    // A latch edge restarts the multivibrator; back to 0 ends it at once.
+    if (tone != psg.ondra_tone)
+        psg.ondra_burst_t = tone ? 0u : (uint16_t)ONDRA_BURST_TSTATES;
+    psg.ondra_tone = tone;
     psg.ondra_cassette = cassette_level ? 1u : 0u;
     psg_lock_exit();
 }
@@ -518,7 +558,7 @@ void PICOM8_HOT_FUNC(sn76489_cassette_advance)(uint8_t cassette_level, uint32_t 
                 (int32_t)ONDRA_CASSETTE_MIX_HIGH * (int32_t)chunk;
         if (tone) {
             uint32_t step = ondra_tone_step_per_tstate(tone);
-            uint32_t left = chunk;
+            uint32_t left = chunk - ondra_burst_run(chunk);
             while (left) {
                 uint32_t phase = psg.ondra_phase;
                 // T-states until the sign bit flips; chunk <= 64 keeps

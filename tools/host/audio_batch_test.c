@@ -1,3 +1,4 @@
+#include <math.h>
 #define main unbatched_reference_tests
 #include "beeper_timing_test.c"
 #undef main
@@ -84,13 +85,20 @@ static void instruction_edges(void) {
 
 // Ondra cassette output plus built-in tone against an independent model that
 // holds level and tone sign for every T-state, as the unbatched mixer did per
-// instruction. Tone writes precede the writing instruction's clock.
+// instruction. Tone writes precede the writing instruction's clock. A change
+// to a non-zero tone first plays the multivibrator's 400 T half-sine pulse,
+// then the square wave starts from phase 0 (low half first).
+static int16_t ondra_pulse(uint32_t t) {
+    return (int16_t)lround(384.0 * sin(3.14159265358979323846 * ((t >> 3) + 0.5) / 50.0));
+}
+
 static void ondra_cassette_stream(void) {
     static const uint16_t freqs[8] = { 0, 384, 606, 827, 1366, 1508, 1615, 1753 };
     static int16_t expected[4096];
-    uint32_t head = 0, tail = 0, phase = psg.ondra_phase, t64 = 0;
+    uint32_t head = 0, tail = 0, phase = psg.ondra_phase, t64 = 0, burst = 400;
     int32_t accum = 0;
     uint8_t level = 0, tone = 0;
+    unsigned pulses = 0;
     unsigned checked = 0;
     sn76489_reset();
     sn76489_cassette_reset(0);
@@ -98,7 +106,10 @@ static void ondra_cassette_stream(void) {
     for (unsigned i = 0; i < 60000; ++i) {
         uint32_t cycles = i % 509 ? 4 + random_word() % 20 : 3000;
         if (i % 97 == 0) {
-            tone = (uint8_t)(random_word() & 7);
+            uint8_t next = (uint8_t)(random_word() & 7);
+            if (next != tone) burst = next ? 0 : 400;
+            if (next && next != tone) ++pulses;
+            tone = next;
             sn76489_set_ondra_sources(tone, level);
         }
         if (i % 41 == 0) level = (uint8_t)(random_word() & 1);
@@ -106,7 +117,10 @@ static void ondra_cassette_stream(void) {
         uint32_t step = (uint32_t)(((uint64_t)freqs[tone] << 32) / 2000000u);
         for (uint32_t t = 0; t < cycles; ++t) {
             if (level) accum += 384;
-            if (tone) {
+            if (tone && burst < 400) {
+                accum += ondra_pulse(burst);
+                if (++burst == 400) phase = 0;
+            } else if (tone) {
                 accum += (phase & 0x80000000u) ? 384 : -384;
                 phase += step;
             }
@@ -124,9 +138,10 @@ static void ondra_cassette_stream(void) {
         assert(!fifo.overrun);
         if (i % 211 == 0 || i == 59999)
             assert(tail == head && psg.ondra_phase == phase &&
-                   psg.cassette_phase_tstates == t64 && psg.ondra_mix_accum == accum);
+                   psg.cassette_phase_tstates == t64 && psg.ondra_mix_accum == accum &&
+                   psg.ondra_burst_t == burst);
     }
-    assert(checked > 15000);
+    assert(checked > 15000 && pulses > 100);
 
     // Batching collapses the per-instruction lock of the unbatched mixer.
     sn76489_cassette_reset(1);
@@ -143,6 +158,6 @@ int main(void) {
     instruction_edges();
     lock_reduction();
     ondra_cassette_stream();
-    puts("Audio batch: Ondra cassette/tone and PMD/SAPI sample-for-sample reference match, exact phases, sound edges, frame/menu flushes and reduced lock acquisitions passed");
+    puts("Audio batch: Ondra cassette/tone with multivibrator pulses and PMD/SAPI sample-for-sample reference match, exact phases, sound edges, frame/menu flushes and reduced lock acquisitions passed");
     return 0;
 }
