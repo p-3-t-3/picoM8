@@ -99,6 +99,7 @@ static volatile uint32_t border_word;   // four border pixels, read by DMA
 static uint8_t  border_color;       // machine border, black during menus
 static volatile uint32_t scanline;      // 0..767, řádek právě armovaný do DMA
 static volatile uint32_t frame_count;
+#define VGA_VSYNC_IRQ (VGA_PIO == pio0 ? PIO0_IRQ_0 : PIO1_IRQ_0)
 static volatile int suspended;
 static vga_scale_t scale_mode = VGA_SCALE_FULL;
 static uint16_t line_map[VGA_V_ACTIVE];
@@ -311,6 +312,29 @@ static void __not_in_flash_func(dma_handler)(void) {
 // Nesmí nic "claimovat" ani registrovat IRQ handler, to je jednorázově
 // ve vga_init().
 // ---------------------------------------------------------------------
+static void stop_dma(void);
+
+// Vertical sync (PIO IRQ2), after all active lines. The DMA must have armed
+// row 0 and the RGB SM must wait for IRQ1. If an IRQ was held off for a
+// whole line, RGB missed one line start and the picture stays a line late
+// for good: the last row shows at the top of a full-height (PMD 85) view.
+// Realign both while the screen is blank (35 lines).
+static void __not_in_flash_func(vsync_handler)(void) {
+    pio_interrupt_clear(pio, 2);
+    if (suspended || dma_ch < 0) return;
+    if (scanline == 0 && pio_sm_get_pc(pio, sm_rgb) == off_rgb + 1u) return;
+
+    pio_sm_set_enabled(pio, sm_rgb, false);
+    if (scanline >= VGA_V_ACTIVE / 2u) ++frame_count;   // late: no wrap yet
+    stop_dma();
+    prime_rgb();
+    arm_dma_first_line();
+    pio_interrupt_clear(pio, 1);
+    dma_channel_set_irq0_enabled(irq_channel(), true);
+    start_line();
+    pio_sm_set_enabled(pio, sm_rgb, true);
+}
+
 static void vga_start(void) {
     pio_clear_instruction_memory(pio);
 
@@ -402,6 +426,10 @@ static void vga_start(void) {
     arm_dma_first_line();
     start_line();
     suspended = 0;
+    // A flag left by the stopped SMs would count a line twice: a stale IRQ0
+    // makes vsync skip one, a stale IRQ1 starts an RGB line out of turn.
+    pio->irq = 0x07u;
+    irq_set_enabled(VGA_VSYNC_IRQ, true);
     pio_enable_sm_mask_in_sync(pio,
         (1u << sm_hs) | (1u << sm_vs) | (1u << sm_rgb));
 }
@@ -416,6 +444,7 @@ static void stop_dma(void) {
 }
 
 static void vga_stop(void) {
+    irq_set_enabled(VGA_VSYNC_IRQ, false);
     irq_set_enabled(DMA_IRQ_0, false);
     stop_dma();
 
@@ -453,6 +482,9 @@ void vga_init(vga_scale_t scale) {
 
     irq_set_exclusive_handler(DMA_IRQ_0, dma_handler);
     irq_set_priority(DMA_IRQ_0, PICOM8_VGA_DMA_IRQ_PRIORITY);
+    irq_set_exclusive_handler(VGA_VSYNC_IRQ, vsync_handler);
+    irq_set_priority(VGA_VSYNC_IRQ, PICOM8_VGA_DMA_IRQ_PRIORITY);
+    pio_set_irq0_source_enabled(pio, pis_interrupt2, true);
     vga_start();
     irq_set_enabled(DMA_IRQ_0, true);
 }
@@ -571,6 +603,7 @@ void vga_suspend(void) {
     gpio_set_dir_out_masked(rgb_mask);
     gpio_set_function_masked(rgb_mask, GPIO_FUNC_SIO);
 
+    irq_set_enabled(VGA_VSYNC_IRQ, false);  // vga_resume polls IRQ2 itself
     irq_set_enabled(DMA_IRQ_0, false);
     pio_sm_set_enabled(pio, sm_rgb, false);
     stop_dma();
@@ -597,6 +630,7 @@ void vga_resume(void) {
     gpio_set_function_masked(rgb_mask, GPIO_FUNC_PIO0);
     pio_sm_set_enabled(pio, sm_rgb, true);
     suspended = 0;
+    irq_set_enabled(VGA_VSYNC_IRQ, true);
 }
 
 void vga_resync(void) {
