@@ -58,9 +58,10 @@ tools/host/sapi1_storage_test
 tools/host/sapi1_video_rgb222_test
 tools/host/sapi1_video_rgb332_test
 tools/host/.sapi1-test/
-tools/__pycache__/
 tools/host/mz800_test
 tools/host/.mz800-obj/
 tools/host/.mz800-test/
 tools/host/z80_zex_test
 tools/host/vga_wide_pack_test
+__pycache__/
+svg/preview/
