@@ -3,6 +3,7 @@
 #include "../../core/hot_sections.h"
 #include "../../cpu/i8080/i8080_adapter.h"
 #include "../../platform/emulation_profile.h"
+#include "vga_color.h"
 
 static const pmd85_variant_t pmd85_variants[PMD85_VARIANT_COUNT] = {
     {
@@ -78,6 +79,12 @@ static void pmd85_reset(int cold) {
     pmd85_bus_reset(cold);
 }
 
+// Named after the PIO pins; colours are a guess until checked on hardware.
+static const machine_led_t pmd85_leds[] = {
+    { "PC2", VGA_RGB4(3, 3, 0) },
+    { "PC3", VGA_RGB4(3, 0, 0) },
+};
+
 const machine_iface_t pmd85_machine = {
     .name = "PMD 85",
     .cpu_name = PICOM8_CPU_NAME,
@@ -91,4 +98,7 @@ const machine_iface_t pmd85_machine = {
     .reset = pmd85_reset,
     .menu = &pmd85_menu,
     .tape_status = pmd85_tape_status,
+    .leds = pmd85_leds,
+    .led_count = 2,
+    .led_state = pmd85_led_state,
 };

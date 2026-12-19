@@ -117,6 +117,15 @@ static void frames(int count) {
         video_consume(framebuffer,320);
     }
 }
+static void press_key(uint8_t modifiers, uint8_t usage) {
+    uint8_t keys[6] = {usage,0,0,0,0,0};
+    usb_keyboard_input_set_report(modifiers,keys);
+    pmd85_keyboard_update();
+    for (unsigned n=0;n<30000;++n) pmd85_bus_advance((uint32_t)i8080_step());
+    usb_keyboard_input_clear_report();
+    pmd85_keyboard_update();
+    for (unsigned n=0;n<100000;++n) pmd85_bus_advance((uint32_t)i8080_step());
+}
 static void type_text(const char *text) {
     for (; *text; ++text) {
         uint8_t usage = *text == ' ' ? 0x2c : *text == '\n' ? 0x28 :
@@ -283,6 +292,13 @@ int main(int argc, char **argv) {
         assert(pmd85_storage_load(PMD85_MEDIA_MODULE,""));
         pmd85_bus_reset(1);
         frames(100);
+        // Keyboard LEDs: dark after boot; Shift+End (monitor 2/2A/3) toggles PC2.
+        assert(pmd85_machine.led_count==2 && pmd85_machine.led_state()==0);
+        if (id!=PMD85_VARIANT_1) {
+            frames(300);                    // monitor 3 ignores keys until it settles
+            press_key(0x02,0x4d); assert(pmd85_machine.led_state()==1);
+            press_key(0x02,0x4d); assert(pmd85_machine.led_state()==0);
+        }
         assert(!pmd85_tape_insert("/pmd85/tapes/demo.pmd"));
         machine_tape_status_t tape_status;
         assert(pmd85_machine.tape_status(&tape_status));
@@ -314,7 +330,7 @@ int main(int argc, char **argv) {
         io_write(0x1f,0x25);
         assert(io_read(0x1f)==0x07);
         pmd85_tape_eject();
-        printf("PASS: %s monitor boot without BASIC and MGLD tape load/EOF/rewind\n",variant->name);
+        printf("PASS: %s monitor boot without BASIC, keyboard LEDs and MGLD tape load/EOF/rewind\n",variant->name);
         // Exercise the same ROM loader with PTP header/data blocks and a
         // zero-length terminator, rather than only the raw byte stream.
         char ptp_path[]="/tmp/picom8-pmd85-XXXXXX";

@@ -62,11 +62,18 @@ frame from a latch the emulation already keeps.
 | --- | --- | --- |
 | Ondra SPO 186 | LED1 (green), LED2 (yellow) | port 0Ah bits 0 and 1, lit at 0 |
 | SAPI-1 (ANK-1) | SHIFT (green), ERR (red) | ANK-1 output latch bits 5 and 7, lit at 1 |
+| PMD 85 (all models) | PC2 (yellow), PC3 (red) | system PIO port C bits 2 and 3, lit at 1 |
 
 MicroBASIC lights SHIFT only during part of its keyboard scan, so SAPI-1
 reports an LED lit at any time in a frame and keeps it on for three frames,
 like the webulator's 60 ms afterglow. With the Consul keyboard there are no
 ANK-1 lamps and nothing is shown.
+
+On the PMD 85 the pins come from MAME (PC3 drives an LED on PMD 85 and
+Mato, PC2 on Mato and shares the speaker level). The labels name the pins
+and the colours are a guess until compared with a real machine. Monitors
+2, 2A and 3 toggle PC2 with Shift+End (the ↘ key); `test-pmd85` checks that
+and that both LEDs stay dark after boot.
 
 The runtime menu item **LED** (only for machines with LEDs, next to
 Scanlines) chooses when the LEDs appear; like Scanlines it lasts for the

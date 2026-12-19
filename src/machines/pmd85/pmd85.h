@@ -78,6 +78,7 @@ int pmd85_load_monitor(const uint8_t *data, uint32_t len);
 // Adopt a successfully read heap image; the bus releases the previous image.
 void pmd85_take_monitor(uint8_t *data, uint32_t len);
 
+uint8_t pmd85_led_state(void);
 void pmd85_keyboard_update(void);
 void pmd85_keyboard_reset(void);
 uint8_t pmd85_keyboard_read_b(uint8_t port_a);

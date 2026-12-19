@@ -176,6 +176,12 @@ static uint8_t pio_read(uint8_t reg) {
     }
 }
 
+// Keyboard LEDs on system PIO port C, lit at 1: PC2 (bit 0, shared with the
+// speaker level) and PC3 (bit 1). MAME drives the same pins on PMD 85/Mato.
+uint8_t pmd85_led_state(void) {
+    return (uint8_t)((pio_c >> 2) & 3u);
+}
+
 static void module_write(uint8_t reg, uint8_t value) {
     switch (reg & 3u) {
     case 1: module_b = value; break;
