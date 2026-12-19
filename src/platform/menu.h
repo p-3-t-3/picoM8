@@ -67,6 +67,10 @@ uint32_t picom8_perf_load_percent(void);
 // Runtime menu (Scroll Lock): položky stroje a pod nimi společné položky.
 menu_exit_t menu_run_machine(const machine_iface_t *machine);
 
+// LED status strip mode chosen in the runtime menu (LED_STRIP_* from
+// tape_overlay.h); lasts for the session like Scanlines.
+int menu_led_mode(void);
+
 #ifdef __cplusplus
 }
 #endif

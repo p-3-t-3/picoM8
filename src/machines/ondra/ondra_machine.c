@@ -7,6 +7,7 @@
 #if defined(PICOM8_ENABLE_TAPE) && PICOM8_ENABLE_TAPE
 #include "tape_files.h"
 #endif
+#include "vga_color.h"
 
 #define VIDEO_START_TSTATES (40 * 128)
 #define FRAME_TSTATES       (312 * 128)
@@ -92,6 +93,12 @@ static void ondra_reset(int cold) {
     ondra_bus_reset(cold);
 }
 
+// Green LED1 and yellow LED2, as in the webulator.
+static const machine_led_t ondra_leds[] = {
+    { "LED1", VGA_RGB4(0, 3, 0) },
+    { "LED2", VGA_RGB4(3, 3, 0) },
+};
+
 const machine_iface_t ondra_machine = {
     .name = "Ondra SPO 186",
     .cpu_name = PICOM8_CPU_NAME,
@@ -110,4 +117,5 @@ const machine_iface_t ondra_machine = {
     .menu = &ondra_menu,
     .tape_status = ondra_tape_status,
 #endif
+    .leds = ondra_leds, .led_count = 2, .led_state = ondra_led_state,
 };

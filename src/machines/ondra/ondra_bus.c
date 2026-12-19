@@ -241,6 +241,8 @@ void ondra_bus_read_rom(uint32_t offset, uint8_t *data, uint32_t len) {
 
 const uint8_t *ondra_bus_rom_pointer(void) { return socket_a_data; }
 uint8_t  ondra_video_rows(void) { return video_rows; }
+// LED1 = port 0Ah bit 0, LED2 = bit 1, both lit at 0 (webulator setLed).
+uint8_t  ondra_led_state(void) { return (uint8_t)(~port0a & 3u); }
 int      ondra_video_enabled(void) { return video_enabled != 0; }
 
 void ondra_set_key_matrix(const uint8_t rows[10]) {

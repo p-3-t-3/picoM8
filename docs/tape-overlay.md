@@ -49,3 +49,36 @@ Run `make -C tools/host test-tape-overlay` to check the icon, label, percentage,
 position, long names, accents, clipping, flicker-free row composition,
 completion timeout, rewind and removal after eject. The test
 writes `tools/host/tape_overlay.ppm`, a layout preview from the real renderer.
+
+## Machine LEDs
+
+The same strip shows the emulated machine's indicator LEDs on the left:
+a dot in the LED's colour while lit, a grey ring while dark, each with its
+label. A machine lists its LEDs in `machine_iface_t` (`leds`, `led_count`)
+and returns the lit ones as bits from `led_state()`, read once per rendered
+frame from a latch the emulation already keeps.
+
+| Machine | LEDs | Source |
+| --- | --- | --- |
+| Ondra SPO 186 | LED1 (green), LED2 (yellow) | port 0Ah bits 0 and 1, lit at 0 |
+| SAPI-1 (ANK-1) | SHIFT (green), ERR (red) | ANK-1 output latch bits 5 and 7, lit at 1 |
+
+MicroBASIC lights SHIFT only during part of its keyboard scan, so SAPI-1
+reports an LED lit at any time in a frame and keeps it on for three frames,
+like the webulator's 60 ms afterglow. With the Consul keyboard there are no
+ANK-1 lamps and nothing is shown.
+
+The runtime menu item **LED** (only for machines with LEDs, next to
+Scanlines) chooses when the LEDs appear; like Scanlines it lasts for the
+session:
+
+- **při změně** (default): for two seconds after any LED changes, so a short
+  blink is still seen but a steady LED (Ondra often keeps one lit) does not
+  cover the picture;
+- **vždy**: always, lit or dark;
+- **vypnuto**: never.
+
+A visible cassette label shortens to fit beside the LEDs. The host test
+`test-tape-overlay` checks colours, rings, the hold time, the three modes and
+the shared row with a long cassette name; `test-sapi1` checks that the LEDs
+stay dark while MicroBASIC idles and SHIFT lights while a shifted key is held.

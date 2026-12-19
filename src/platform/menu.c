@@ -8,6 +8,7 @@
 #include "usb_keyboard_input.h"
 #include "vga.h"
 #include "emulation_profile.h"
+#include "tape_overlay.h"
 
 #include "pico/stdlib.h"
 #include <stdio.h>
@@ -503,6 +504,15 @@ void menu_message(const char *headline, const char *detail) {
 // ---------------------------------------------------------------------
 static const char *detail_reset(void) { return "reset stroje"; }
 static const char *detail_restart(void) { return "výběr počítače"; }
+
+static int led_mode = LED_STRIP_AUTO;
+int menu_led_mode(void) { return led_mode; }
+static const char *detail_leds(void) {
+    static const char *const names[LED_STRIP_MODES] = {
+        "při změně", "vždy", "vypnuto"
+    };
+    return names[led_mode];
+}
 #if PICOM8_ENABLE_SCANLINES
 static const char *detail_scanlines(void) {
     return vga_get_scanlines() ? "On" : "Off";
@@ -548,6 +558,7 @@ enum {
 #if PICOM8_ENABLE_SCANLINES
     COMMON_SCANLINES,
 #endif
+    COMMON_LEDS,
     COMMON_RESET,
 #if PICOM8_PROFILE_8080
     COMMON_PROFILE,
@@ -559,6 +570,7 @@ static const machine_menu_item_t common_items[] = {
 #if PICOM8_ENABLE_SCANLINES
     [COMMON_SCANLINES] = { "Scanlines", detail_scanlines, NULL },
 #endif
+    [COMMON_LEDS]    = { "LED", detail_leds, NULL },
     [COMMON_RESET]   = { "Reset", detail_reset, NULL },
 #if PICOM8_PROFILE_8080
     [COMMON_PROFILE] = { "8080 cost profile", NULL, NULL },
@@ -568,32 +580,50 @@ static const machine_menu_item_t common_items[] = {
 
 #define COMMON_ITEM_COUNT \
     ((int)(sizeof common_items / sizeof common_items[0]))
+#define MAIN_MACHINE_ITEMS_MAX 48
 
+// Nonnegative IDs are original machine indices, negative IDs shared actions.
+// Drawing and activation use this same list after inserting the controls.
 typedef struct {
     const machine_menu_t *menu;
-    int machine_count;
-    int scanlines_row, reset_row;
+    int count;
+    int8_t ids[MAIN_MACHINE_ITEMS_MAX + COMMON_ITEM_COUNT];
 } main_view_t;
 
 static int insertion_index(int requested, int count) {
     return requested > 0 && requested <= count ? requested : count;
 }
 
-// Nonnegative IDs are original machine indices, negative IDs shared actions.
-// Drawing and activation must use this same mapping after inserting controls.
-static int main_row_id(const main_view_t *main, int index) {
-    if (index == main->machine_count + COMMON_ITEM_COUNT - 1) return -1 - COMMON_RESTART;
-#if PICOM8_PROFILE_8080
-    if (index == main->machine_count + COMMON_ITEM_COUNT - 2) return -1 - COMMON_PROFILE;
-#endif
-    if (index == main->reset_row) return -1 - COMMON_RESET;
+// Scanlines (and LED right after it) go before the machine item
+// scanlines_before, Reset before reset_before; on the same index the
+// display controls come first. Profile and Restart close the list.
+static void main_build_rows(main_view_t *main, const machine_iface_t *machine) {
+    const machine_menu_t *menu = main->menu;
+    int machine_count = menu && menu->count > 0 ? menu->count : 0;
+    if (machine_count > MAIN_MACHINE_ITEMS_MAX) machine_count = MAIN_MACHINE_ITEMS_MAX;
+    int display_before = insertion_index(menu ? menu->scanlines_before : 0, machine_count);
+    int reset_before = insertion_index(menu ? menu->reset_before : 0, machine_count);
+    int has_leds = machine->leds && machine->led_count && machine->led_state;
+    int n = 0;
+    for (int i = 0; i <= machine_count; ++i) {
+        if (i == display_before) {
 #if PICOM8_ENABLE_SCANLINES
-    if (index == main->scanlines_row) return -1 - COMMON_SCANLINES;
-    int machine_index = index - (index > main->scanlines_row);
-#else
-    int machine_index = index;
+            main->ids[n++] = (int8_t)(-1 - COMMON_SCANLINES);
 #endif
-    return machine_index - (index > main->reset_row);
+            if (has_leds) main->ids[n++] = (int8_t)(-1 - COMMON_LEDS);
+        }
+        if (i == reset_before) main->ids[n++] = (int8_t)(-1 - COMMON_RESET);
+        if (i < machine_count) main->ids[n++] = (int8_t)i;
+    }
+#if PICOM8_PROFILE_8080
+    main->ids[n++] = (int8_t)(-1 - COMMON_PROFILE);
+#endif
+    main->ids[n++] = (int8_t)(-1 - COMMON_RESTART);
+    main->count = n;
+}
+
+static int main_row_id(const main_view_t *main, int index) {
+    return main->ids[index];
 }
 
 static void draw_main_row(int index, int y, int selected, void *ctx) {
@@ -637,16 +667,10 @@ menu_exit_t menu_run_machine(const machine_iface_t *machine) {
     // Menu kreslí přes celý framebuffer; stroj může mít nastavený zvětšený
     // výřez (SORD M5), ve kterém by se menu ořízlo.
     vga_menu_view(1);
-    main_view_t main = { .menu = menu, .machine_count = menu && menu->count > 0 ? menu->count : 0 };
-    int reset_before = insertion_index(menu ? menu->reset_before : 0, main.machine_count);
-    main.reset_row = reset_before;
-#if PICOM8_ENABLE_SCANLINES
-    int scanlines_before = insertion_index(menu ? menu->scanlines_before : 0, main.machine_count);
-    main.scanlines_row = scanlines_before + (reset_before < scanlines_before);
-    main.reset_row += scanlines_before <= reset_before;
-#endif
+    main_view_t main = { .menu = menu };
+    main_build_rows(&main, machine);
     menu_view_t view = {
-        .title = machine->name, .count = main.machine_count + COMMON_ITEM_COUNT,
+        .title = machine->name, .count = main.count,
         .row = draw_main_row, .footer = main_footer, .ctx = &main
     };
 
@@ -681,6 +705,10 @@ menu_exit_t menu_run_machine(const machine_iface_t *machine) {
                 continue;
             }
 #endif
+            if (common == COMMON_LEDS) {
+                led_mode = (led_mode + 1) % LED_STRIP_MODES;
+                continue;
+            }
             if (common == COMMON_RESET) {
                 menu_exit_t reset = confirm_reset();
                 if (reset != MENU_EXIT_RESUME) {

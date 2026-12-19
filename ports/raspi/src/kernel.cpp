@@ -348,7 +348,8 @@ TShutdownMode CKernel::Run(void) {
         }
 
         usb_keyboard_host_task();
-        tape_overlay_prepare(M, (uint32_t)(time_us_64() / 1000u));
+        tape_overlay_prepare_leds(M, (uint32_t)(time_us_64() / 1000u),
+                                  menu_led_mode());
         if (video_consume(&vga_framebuffer()[0][0], VGA_FB_W)) {
             if (M->draw_overlay) M->draw_overlay();
         }

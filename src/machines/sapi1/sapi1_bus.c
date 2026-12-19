@@ -152,7 +152,7 @@ void PICOM8_I8080_FUNC(sapi1_mem_write)(uint16_t address, uint8_t value) {
         return;
     }
     switch (address & 0xfc00) {
-    case 0x2400: sapi1->output = value; return;
+    case 0x2400: sapi1->output = value; sapi1->output_seen |= value; return;
     case 0x2800: sapi1->p2_output = value; return;
     case 0x2c00: return;
     case 0x3000: sapi1->irq_status = value; sapi1->irq_disabled = 0; return;

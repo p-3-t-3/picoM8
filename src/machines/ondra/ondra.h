@@ -35,6 +35,7 @@ void     ondra_bus_advance(uint32_t tstates);
 void     ondra_bus_reset_audio_latch(void);
 uint8_t *ondra_ram(void);
 uint8_t  ondra_video_rows(void);
+uint8_t  ondra_led_state(void);       // bit 0 LED1, bit 1 LED2
 int      ondra_video_enabled(void);
 void     ondra_set_key_matrix(const uint8_t rows[10]);
 void     ondra_set_tape_input(uint8_t level);

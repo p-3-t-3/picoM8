@@ -69,6 +69,15 @@ typedef struct {
     int percent;
 } machine_tape_status_t;
 
+/* Indicator LEDs of the emulated machine, shown in the status strip.
+ * color is a framebuffer colour (vga_color.h) used while the LED is lit. */
+typedef struct {
+    const char *label;
+    uint8_t color;
+} machine_led_t;
+
+#define MACHINE_LED_MAX 8
+
 typedef struct {
     const char *name;               // "Ondra SPO 186", "PMD 85.1", ...
     const char *cpu_name;           // PICOM8_CPU_NAME z adaptéru procesoru
@@ -99,6 +108,11 @@ typedef struct {
     const machine_menu_t *menu;     // Core 1, vlastní položky menu
     void (*draw_overlay)(void);     // Core 1, po vykreslení snímku
     int (*tape_status)(machine_tape_status_t *status); // 0 = no cassette mounted
+    // Render core, once per frame: bit i = leds[i] is lit. Reads a latch the
+    // emulation core already keeps, so it costs nothing per instruction.
+    const machine_led_t *leds;      // NULL = no LEDs
+    uint8_t led_count;              // up to MACHINE_LED_MAX
+    uint8_t (*led_state)(void);
 } machine_iface_t;
 
 // Seznam strojů, ze kterého se vybírá po úvodní animaci (core/machines.c).

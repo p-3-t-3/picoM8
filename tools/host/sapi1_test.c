@@ -225,6 +225,26 @@ static void boot_and_basic(void) {
     configure(SAPI1_ZPS1);
     advance(4000000);
     expect_screen("MIKRO BASIC"); expect_screen("READY");
+    {
+        /* ANK-1 LEDs: dark while BASIC idles (after the latch's power-on
+         * 0xFF and the three-frame afterglow), SHIFT lit while held. */
+        extern const machine_iface_t sapi1_machine;
+        unsigned lit = 0, held = 0;
+        for (int f = 0; f < 200; ++f) {
+            advance(SAPI1_CPU_HZ / 50);
+            uint8_t b = sapi1_machine.led_state();
+            if (f >= 3) lit |= b;
+        }
+        assert(!lit);
+        assert(sapi1_key('!', 1));
+        for (int f = 0; f < 20; ++f) {
+            advance(SAPI1_CPU_HZ / 50);
+            held += sapi1_machine.led_state() & 1u;
+        }
+        assert(sapi1_key('!', 0)); advance(200000);
+        assert(held == 20);
+        type("\b");
+    }
     type("PRINT 6*7\r"); expect_screen("42");
     type("10 PRINT 99\b\b43\rRUN\r"); expect_screen("43");
     machine_ram[0x47aa] = 0x56;
@@ -393,6 +413,6 @@ int main(int argc, char **argv) {
     if (argc > 1) { cassette(argv[1]); consul_firmware(argv[1]); }
     else puts("Historical cassette flows skipped: supply the webulator directory");
     render_boot();
-    puts("SAPI-1: configuration, interrupts, keyboards, UART, BASIC, cassette and renderer passed");
+    puts("SAPI-1: configuration, interrupts, keyboards, ANK-1 LEDs, UART, BASIC, cassette and renderer passed");
     return 0;
 }

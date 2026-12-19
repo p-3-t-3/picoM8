@@ -341,7 +341,8 @@ void loop1() {
     usb_keyboard_host_task();
     // Kreslí se jen když je co; jinak by se framebuffer přepisoval pořád
     // dokola a zbytečně soupeřil s VGA DMA o přístup do SRAM.
-    tape_overlay_prepare(M, (uint32_t)(time_us_64() / 1000u));
+    tape_overlay_prepare_leds(M, (uint32_t)(time_us_64() / 1000u),
+                              menu_led_mode());
     if (video_consume(&vga_framebuffer()[0][0], VGA_FB_W)) {
         if (M->draw_overlay) M->draw_overlay();
         vga_set_border(video_border_color());

@@ -65,6 +65,7 @@ typedef struct {
     uint8_t *write_page[64];
     uint8_t installed[SAPI1_BOARD_COUNT];
     uint8_t matrix[5], auxiliary, output, p2_output;
+    uint8_t output_seen;            /* output bits set since the LED query */
     uint8_t irq_status, irq_disabled, external_irq;
     uint8_t consul_queue[32], consul_head, consul_tail, consul_ack;
     int16_t consul_current;
