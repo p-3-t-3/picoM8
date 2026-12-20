@@ -6,8 +6,8 @@
 extern "C" {
 #endif
 
-// Status strip over the top picture rows: the machine's LEDs on the left,
-// the cassette on the right.
+// Status overlays on the machine's picture: the cassette at the top right,
+// the machine's LEDs at the bottom right.
 enum {
     LED_STRIP_AUTO,     // for 2 s after any LED change
     LED_STRIP_ALWAYS,

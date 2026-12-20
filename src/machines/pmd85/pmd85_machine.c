@@ -32,6 +32,12 @@ static const pmd85_variant_t pmd85_variants[PMD85_VARIANT_COUNT] = {
         .monitor_file = "monit3.rom", .module_file = "basic3.rmm",
         .monitor_size = 0x2000, .all_ram = 1,
     },
+    {
+        .id = PMD85_VARIANT_MATO, .name = "Maťo",
+        .video_mode = PMD85_VIDEO_MATO_WHITE,
+        .monitor_file = "mato.rom", .module_file = NULL,
+        .monitor_size = PMD85_MATO_ROM_SIZE, .all_ram = 0,
+    },
 };
 
 static pmd85_variant_id_t selected_variant = PMD85_VARIANT_1;

@@ -241,6 +241,194 @@ static void web_mapping_test(pmd85_variant_id_t id) {
     }
 }
 
+// --- Mato ------------------------------------------------------------------
+extern const machine_iface_t mato_machine;
+
+static void mato_frames(int count) {
+    while (count--) {
+        mato_machine.read_input();
+        mato_machine.run_frame();
+        video_consume(framebuffer,320);
+    }
+}
+
+static void mato_hold(uint8_t modifiers, uint8_t usage, int hold, int gap) {
+    uint8_t keys[6] = {usage,0,0,0,0,0};
+    usb_keyboard_input_set_report(modifiers,keys);
+    mato_frames(hold);
+    usb_keyboard_input_clear_report();
+    mato_frames(gap);
+}
+
+static uint32_t mato_vram_hash(void) {
+    uint32_t h = 0;
+    for (unsigned y=0;y<256;++y)
+        for (unsigned x=0;x<48;++x) h = h*31u + machine_ram[0xc000+y*64+x];
+    return h;
+}
+
+// Runs the webulator (node mato_trace.mjs) and this core side by side, frame
+// by frame: PC, total T-states (video brake included) and the screen.
+static int mato_trace_compare(const char *webulator, const char *rom_path,
+                              int count, int eol_from, int eol_to) {
+    char command[1024];
+    snprintf(command,sizeof command,"node mato_trace.mjs '%s' '%s' %d %d %d",
+             webulator,rom_path,count,eol_from,eol_to);
+    FILE *trace = popen(command,"r");
+    if (!trace) return 0;
+    int frame_no; unsigned pc; unsigned long long cycles; unsigned long hash;
+    int checked = 0;
+    for (int f=0;f<count;++f) {
+        if (f==eol_from) { uint8_t keys[6]={0x28,0,0,0,0,0}; usb_keyboard_input_set_report(0,keys); }
+        if (f==eol_to) usb_keyboard_input_clear_report();
+        mato_frames(1);
+        if (fscanf(trace,"%d %u %llu %lu",&frame_no,&pc,&cycles,&hash)!=4) break;
+        i8080_state_t state;
+        i8080_get_state(&state);
+        if (frame_no!=f || pc!=state.pc || cycles!=state.cycles || hash!=mato_vram_hash()) {
+            fprintf(stderr,"Mato trace differs at frame %d: web PC=%04x T=%llu hash=%08lx, "
+                    "picoM8 PC=%04x T=%llu hash=%08x\n",f,pc,cycles,hash,state.pc,
+                    (unsigned long long)state.cycles,mato_vram_hash());
+            pclose(trace);
+            return -1;
+        }
+        ++checked;
+    }
+    usb_keyboard_input_clear_report();
+    pclose(trace);
+    return checked;
+}
+
+static void mato_test(const char *pmd85_reference, const char *webulator) {
+    pmd85_host_card(1);
+    assert(mato_machine.prepare());             // no /mato/roms: built-in BASIC-G
+    assert(!pmd85_storage_path(PMD85_MEDIA_MONITOR)[0]);
+    assert(!strcmp(pmd85_storage_name(PMD85_MEDIA_MONITOR),"vestavěný BASIC-G"));
+    mato_machine.boot();
+    assert(pmd85_current_variant()->id==PMD85_VARIANT_MATO);
+    assert(pmd85_video_mode_get()==PMD85_VIDEO_MATO_WHITE);
+
+    // Memory map: ROM mirrored from 0000h until the CPU runs above 7FFFh.
+    assert(pmd85_bus_rom_mirrored() && mem_read(0x0000)==0x31 && mem_read(0x4000)==0x31);
+    mato_frames(1);
+    assert(!pmd85_bus_rom_mirrored() && mem_read(0x8000)==0x31);
+    machine_ram[0x0000]=0x5a; assert(mem_read(0x0000)==0x5a);
+    mem_write(0x9000,0x12); assert(mem_read(0x9000)==pmd85_mato_rom[0x1000]);
+    mem_write(0xc000,0x34); assert(machine_ram[0xc000]==0x34);
+    assert(io_read(0x1f)==0xff);                // no 8251 on Mato
+    mato_machine.reset(1);
+
+    // Keyboard: the ROM's decoding table places the PC keys.
+    uint8_t keys[6]={0x04,0,0,0,0,0};          // A: row 01h, column 2
+    usb_keyboard_input_set_report(0,keys); mato_keyboard_update();
+    assert(mato_keyboard_read_b(0xfb)==0xfe && mato_keyboard_read_b(0xfd)==0xff);
+    assert(mato_keyboard_read_c()==0x70);
+    usb_keyboard_input_set_report(0x02,keys); mato_keyboard_update();
+    assert(mato_keyboard_read_c()==0x50);       // Shift: PC5 low
+    keys[0]=0x1c;                               // US Y position = Mato Z (row 20h, col 1)
+    usb_keyboard_input_set_report(0,keys); mato_keyboard_update();
+    assert(mato_keyboard_read_b(0xfd)==0xdf);
+    keys[0]=0x3a;                               // F1 = CNT+1 (row 01h, col 0)
+    usb_keyboard_input_set_report(0,keys); mato_keyboard_update();
+    assert(mato_keyboard_read_b(0xfe)==0xfe && mato_keyboard_read_c()==0x30);
+    keys[0]=0x28;                               // Enter = EOL on PB7 for any column
+    usb_keyboard_input_set_report(0,keys); mato_keyboard_update();
+    assert(mato_keyboard_read_b(0xff)==0x7f);
+    keys[0]=0x29;                               // Esc = STOP (PC4)
+    usb_keyboard_input_set_report(0,keys); mato_keyboard_update();
+    assert(mato_keyboard_read_c()==0x60);
+    usb_keyboard_input_clear_report(); mato_keyboard_update();
+    puts("PASS: Mato memory map, ROM mirror after reset and keyboard matrix from the ROM table");
+    assert(pmd85_video_mode_next(PMD85_VIDEO_GREY)==PMD85_VIDEO_COLOR);
+
+    // Both ROMs against the webulator, frame by frame.
+    if (webulator && webulator[0] && system("node --version >/dev/null 2>&1")==0) {
+        char rom_path[512];
+        snprintf(rom_path,sizeof rom_path,"%s/roms/Mato-BASIC-G.rom",webulator);
+        mato_machine.reset(1);
+        int checked = mato_trace_compare(webulator,rom_path,200,100,105);
+        assert(checked==200);
+        snprintf(rom_path,sizeof rom_path,"%s/roms/Mato-hry.rom",webulator);
+        FILE *file=fopen(rom_path,"rb");
+        assert(file);
+        static uint8_t games[PMD85_MATO_ROM_SIZE];
+        assert(fread(games,1,sizeof games,file)==sizeof games);
+        fclose(file);
+        assert(pmd85_load_monitor(games,sizeof games));
+        mato_machine.reset(1);
+        checked = mato_trace_compare(webulator,rom_path,500,-1,-1);
+        assert(checked==500);
+        puts("PASS: Mato BASIC-G (with EOL) and games ROM match the webulator for 700 frames: PC, T-states incl. video brake, screen");
+        assert(pmd85_load_builtin_monitor(PMD85_VARIANT_MATO));
+    } else {
+        puts("SKIP: Mato webulator trace (no webulator or node)");
+    }
+
+    // Monitor, LEDs, buzzer and the PMD 85 tape through PC7.
+    mato_machine.reset(1);
+    mato_frames(100);
+    assert(mato_machine.led_count==2 && mato_machine.led_state()==0);
+    unsigned changes = sound_changes;
+    mato_hold(0,0x28,3,30);                     // EOL: the monitor clicks PC1
+    assert(sound_changes-changes>4 && sound_bits==0);
+
+    // Menu: no model choice; the screen colours stay Mato's own.
+    mato_menu.open();
+    assert(mato_menu.count==5 && !strcmp(mato_menu.items[0].label,"ROM"));
+    assert(!strcmp(mato_menu.items[0].detail(),"vestavěný BASIC-G"));
+    assert(mato_menu.select(4)==MACHINE_MENU_STAY && pmd85_video_mode_get()==PMD85_VIDEO_MATO_GREEN);
+    assert(mato_menu.select(4)==MACHINE_MENU_STAY && pmd85_video_mode_get()==PMD85_VIDEO_MATO_AMBER);
+    assert(mato_menu.select(4)==MACHINE_MENU_STAY && pmd85_video_mode_get()==PMD85_VIDEO_MATO_WHITE);
+    assert(mato_menu.select(2)==MACHINE_MENU_RESUME);   // nothing to apply
+    char tape_path[512];
+    snprintf(tape_path,sizeof tape_path,"%s/tapes/demo.pmd",pmd85_reference);
+    assert(!pmd85_tape_insert(tape_path));
+    mato_frames(100);
+    assert(pmd85_tape_progress_percent()==0);   // keyboard polling must not start it
+    for (const char *t="MGLD 00"; *t; ++t) {
+        uint8_t usage = *t==' ' ? 0x2c : *t>='0'&&*t<='9' ? (*t=='0'?0x27:(uint8_t)(*t-'1'+0x1e))
+                      : (uint8_t)(*t-'A'+4);
+        mato_hold(0,usage,3,3);
+    }
+    mato_hold(0,0x28,3,3);
+    mato_frames(400);
+    FILE *tape=fopen(tape_path,"rb");
+    assert(tape);
+    uint8_t demo[128];
+    size_t demo_size=fread(demo,1,sizeof demo,tape);
+    fclose(tape);
+    assert(demo_size==79);
+    assert(!memcmp(machine_ram+0x3000,demo+63,15));
+    assert(pmd85_tape_progress_percent()==100);
+
+    // The same file as a PTP container (header block with the PMD leader,
+    // data block, zero-length end).
+    char ptp_path[]="/tmp/picom8-mato-XXXXXX";
+    int descriptor=mkstemp(ptp_path);
+    assert(descriptor>=0);
+    FILE *ptp=fdopen(descriptor,"wb");
+    assert(ptp);
+    const uint8_t header_length[2]={63,0}, data_length[2]={16,0}, end[2]={0,0};
+    assert(fwrite(header_length,1,2,ptp)==2 && fwrite(demo,1,63,ptp)==63);
+    assert(fwrite(data_length,1,2,ptp)==2 && fwrite(demo+63,1,16,ptp)==16);
+    assert(fwrite(end,1,2,ptp)==2);
+    fclose(ptp);
+    mato_machine.reset(1);
+    mato_frames(100);
+    assert(!pmd85_tape_insert(ptp_path));
+    for (const char *t="MGLD 00"; *t; ++t) {
+        uint8_t usage = *t==' ' ? 0x2c : *t>='0'&&*t<='9' ? (*t=='0'?0x27:(uint8_t)(*t-'1'+0x1e))
+                      : (uint8_t)(*t-'A'+4);
+        mato_hold(0,usage,3,3);
+    }
+    mato_hold(0,0x28,3,3);
+    mato_frames(400);
+    assert(!memcmp(machine_ram+0x3000,demo+63,15));
+    pmd85_tape_eject();
+    assert(unlink(ptp_path)==0);
+    puts("PASS: Mato monitor MGLD loads PMD 85 tapes (.pmd and .ptp) through PC7 in Mato's pulse code");
+}
+
 int main(int argc, char **argv) {
     assert(argc>=2);
     pmd85_host_root(argv[1]);
@@ -248,14 +436,14 @@ int main(int argc, char **argv) {
     assert(video_init(&pmd85_video_source));
     assert(!pmd85_variant_get((pmd85_variant_id_t)-1));
     assert(!pmd85_select_variant(PMD85_VARIANT_COUNT));
-    for (int id=0;id<PMD85_VARIANT_COUNT;++id) {
+    for (int id=0;id<PMD85_MODEL_COUNT;++id) {
         mapping_test((pmd85_variant_id_t)id);
         web_mapping_test((pmd85_variant_id_t)id);
     }
     puts("PASS: all four memory maps, ROM-under-RAM writes, paging/input pull-ups, PIO aliases and reset");
     puts("PASS: 48 complete address-space snapshots match the web emulator's memory/8255 decoder");
 
-    for (int id=0;id<PMD85_VARIANT_COUNT;++id) {
+    for (int id=0;id<PMD85_MODEL_COUNT;++id) {
         const pmd85_variant_t *variant = pmd85_variant_get((pmd85_variant_id_t)id);
         assert(pmd85_storage_load_model(variant->id));
         assert(!pmd85_storage_last_error()[0]);
@@ -393,6 +581,7 @@ int main(int argc, char **argv) {
     assert(active_variant->id==PMD85_VARIANT_3);
     assert(pmd85_video_mode_get()==PMD85_VIDEO_COLOR3);
     puts("PASS: model-specific SD defaults/sizes, failed-load preservation, built-in fallback and menu reset handoff");
+    mato_test(argv[1],argc>=3 ? argv[2] : NULL);
     return 0;
 }
 

@@ -38,6 +38,8 @@ static uint8_t ei_delay;
 static int (*interrupt_ack_cb)(void);
 static int pending_irq_vector;
 static uint64_t total_cycles;
+// Optional per-instruction T-state adjustment (i8080_set_cycle_adjust).
+static const uint8_t *cycle_adjust;
 
 static const uint8_t PICOM8_I8080_DATA i8080_cycles[256] = {
      4,10, 7, 5, 5, 5, 7, 4,  4,10, 7, 5, 5, 5, 7, 4,
@@ -246,6 +248,7 @@ void i8080_init(uint8_t (*mr)(uint16_t),
     io_read_cb = ir;
     io_write_cb = iw;
     interrupt_ack_cb = 0;
+    cycle_adjust = 0;
     i8080_reset();
 }
 
@@ -466,8 +469,20 @@ int PICOM8_I8080_FUNC(i8080_step)(void) {
 instruction_done:
 
     if (ei_delay) --ei_delay;
+    if (cycle_adjust) {
+        // Taken conditional CALL/RET (extra != 0) have their own row; the
+        // nibble is picked by the T-state phase the instruction starts on.
+        uint8_t adjust = cycle_adjust[(extra ? 256u : 0u) | op];
+        extra += (int)((total_cycles & 1u) ? adjust >> 4 : adjust & 15u) - 1;
+    }
     return add_cycles((int)i8080_cycles[op] + extra);
 }
+
+void i8080_set_cycle_adjust(const uint8_t *table) {
+    cycle_adjust = table;
+}
+
+uint16_t i8080_pc(void) { return pc; }
 
 void i8080_set_interrupt_ack(int (*acknowledge)(void)) {
     interrupt_ack_cb = acknowledge;

@@ -163,17 +163,20 @@ static void draw_leds(const machine_iface_t *m, int mode) {
     assert(video_consume(&framebuffer[0][0], VGA_FB_W));
 }
 
-// LEDs at the left of the status strip: lit dot in the LED colour, unlit
-// ring, AUTO hold after a change, OFF and ALWAYS, and room for a cassette.
+// LEDs at the bottom right of the picture: lit dot in the LED colour, unlit
+// ring, AUTO hold after a change, OFF and ALWAYS, and a cassette at the top
+// that keeps its full width.
 static void led_strip(void) {
     const uint8_t original = VGA_RGB4(0, 0, 1), ring = VGA_RGB4(1, 1, 1);
     machine_iface_t m = { .name = "LED test", .tape_status = status,
                           .leds = test_leds, .led_count = 2,
                           .led_state = test_led_state };
-    const int dot1 = 4 + 2, w1 = fb_text_width("LED1", 1);
-    const int dot2 = dot1 + 7 + 3 + w1 + 6;
-    const int box_end = dot2 + 7 + 3 + fb_text_width("LED2", 1) + 2;
-    const int mid = 4 + 3 + 3;          // middle row of the dots
+    const int w1 = fb_text_width("LED1", 1), w2 = fb_text_width("LED2", 1);
+    const int box_w = 2 + 7 + 3 + w1 + 6 + 7 + 3 + w2 + 2;
+    const int box_end = VGA_FB_W - 4, box_start = box_end - box_w;
+    const int dot1 = box_start + 2, dot2 = dot1 + 7 + 3 + w1 + 6;
+    const int top = VGA_FB_H - 4 - 13;  // the LED band's first row
+    const int mid = top + 3 + 3;        // middle row of the dots
     screen_color = original; mounted = 0; now_ms = 100000; led_bits = 0;
     draw(NULL); base(); draw(NULL);
     memcpy(reference, framebuffer, sizeof reference);
@@ -184,10 +187,10 @@ static void led_strip(void) {
 
     led_bits = 1; draw_leds(&m, LED_STRIP_AUTO);
     assert(framebuffer[mid][dot1 + 3] == VGA_RGB4(0, 3, 0));
-    assert(framebuffer[4 + 3][dot1 + 3] == VGA_RGB4(0, 3, 0));
+    assert(framebuffer[top + 3][dot1 + 3] == VGA_RGB4(0, 3, 0));
     assert(framebuffer[mid][dot2] == ring && framebuffer[mid][dot2 + 3] == 0);
     for (int y = 0; y < VGA_FB_H; ++y) for (int x = 0; x < VGA_FB_W; ++x)
-        if (y < 4 || y >= 17 || x < 4 || x >= box_end)
+        if (y < top || y >= top + 13 || x < box_start || x >= box_end)
             assert(framebuffer[y][x] == original);
     uint8_t lit_row[VGA_FB_W];
     memcpy(lit_row, framebuffer[mid], sizeof lit_row);
@@ -215,21 +218,21 @@ static void led_strip(void) {
     led_bits = 1; draw_leds(&m, LED_STRIP_ALWAYS);
     assert(!memcmp(lit_row, framebuffer[mid], sizeof lit_row));
 
-    // A long cassette name shortens beside the LEDs instead of covering them.
+    // The cassette stays at the top with its full width beside lit LEDs.
     mounted = 1; percent = 42;
     name = "A very long cassette filename abcdefghijklmnopqrstuvwxyz0123456789.tap";
+    led_bits = 0; draw_leds(&m, LED_STRIP_OFF);
+    int full_left = left_edge(); assert(full_left >= 4);
     led_bits = 3; draw_leds(&m, LED_STRIP_AUTO);
     led_bits = 1; draw_leds(&m, LED_STRIP_AUTO);
     assert(framebuffer[mid][dot1 + 3] == VGA_RGB4(0, 3, 0));
-    int tape_left = -1;
-    for (int x = box_end; x < VGA_FB_W && tape_left < 0; ++x)
-        if (framebuffer[6][x] != original) tape_left = x;
-    assert(tape_left >= box_end + 4 && framebuffer[6][tape_left + 2] == VGA_RGB4(3, 3, 3));
-    // Hiding the LEDs gives the name its full width back.
+    assert(left_edge() == full_left && framebuffer[6][full_left + 2] == VGA_RGB4(3, 3, 3));
+    for (int y = 17; y < top; ++y) for (int x = 0; x < VGA_FB_W; ++x)
+        assert(framebuffer[y][x] == original);
+    // Hiding the LEDs leaves the cassette alone.
     led_bits = 0; draw_leds(&m, LED_STRIP_AUTO);
     now_ms += 2000; draw_leds(&m, LED_STRIP_AUTO);
-    assert(framebuffer[mid][dot1] == original);
-    int full_left = left_edge(); assert(full_left >= 4 && full_left < tape_left);
+    assert(framebuffer[mid][dot1] == original && left_edge() == full_left);
     mounted = 0; draw_leds(&m, LED_STRIP_AUTO);
 }
 

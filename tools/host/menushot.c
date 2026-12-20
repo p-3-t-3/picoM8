@@ -53,12 +53,13 @@ int usb_keyboard_input_usage_held(uint8_t usage) {
                                         .image = &machine_image_##id }
 SHOT_MACHINE(ondra, "Ondra SPO 186", "Z80", 2000000);
 SHOT_MACHINE(pmd85, "PMD 85", "i8080", 2048000);
+SHOT_MACHINE(mato, "Maťo", "i8080", 2048000);
 SHOT_MACHINE(sordm5, "SORD M5", "Z80", 3579545);
 SHOT_MACHINE(msx1, "MSX1 (PAL)", "Z80", 3579545);
 SHOT_MACHINE(sapi1, "SAPI-1", "i8080", 2000000);
 SHOT_MACHINE(mz800, "Sharp MZ-800", "Z80", 3546895);
-const machine_iface_t *const machine_list[] = { &ondra, &pmd85, &sordm5, &msx1, &sapi1, &mz800 };
-const int machine_count = 6;
+const machine_iface_t *const machine_list[] = { &ondra, &pmd85, &mato, &sordm5, &msx1, &sapi1, &mz800 };
+const int machine_count = (int)(sizeof machine_list / sizeof machine_list[0]);
 
 // Zpět z kvantovaného kanálu na 0..255; profil desky dodá vga_color.h.
 static uint8_t chan_to_8bit(uint8_t pixel, unsigned shift, unsigned bits) {

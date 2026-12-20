@@ -1,7 +1,7 @@
 # picoM8
 
 Jedna deska, mnoho emulovaných osmibitů:
-Ondra SPO 186, PMD 85, SORD M5, MSX1, SAPI-1, Sharp MZ-800 a další budou přibývat.
+Ondra SPO 186, PMD 85, Maťo, SORD M5, MSX1, SAPI-1, Sharp MZ-800 a další budou přibývat.
 Procesory, paměti, cartridge, zvukové čipy, obrazové procesory, periferie,
 obrazová pipeline a menu jsou sdílené "součástky";
 každý stroj definuje jejich propojení. Firmware běží na RP2040 s VGA
@@ -10,15 +10,15 @@ nebo na Raspberry Pi s HDMI či RGB222 VGA
 
 Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,
-PMD 85 (85-1/2/2A/3), SORD M5, MSX1, SAPI-1 a Sharp MZ-800) a teprve vybraný
+PMD 85 (85-1/2/2A/3), Maťo, SORD M5, MSX1, SAPI-1 a Sharp MZ-800) a teprve vybraný
 stroj se spustí.
 Jiný stroj se vybere položkou „Restart picoM8“ v menu emulátoru;
 naposledy vybraný stroj zůstává předvolený.
 
 The machine list shows the selected computer's picture, name and CPU on
 the right. The pictures are hand-drawn PNGs in `pictures/`, one per
-computer named after the machine (`ondra.png`, `pmd85.png`, `sapi1.png`,
-`sordm5.png`, `msx1.png`, `mz800.png`), at most 148x102 pixels.
+computer named after the machine (`ondra.png`, `pmd85.png`, `mato.png`,
+`sapi1.png`, `sordm5.png`, `msx1.png`, `mz800.png`), at most 148x102 pixels.
 `python3 scripts/machine_images.py` turns them into
 `src/platform/machine_images.c`: pixel for pixel, no scaling, transparent
 pixels (alpha below 50 %) left as the black background, every other pixel
@@ -39,6 +39,10 @@ board's grid. `--preview` also writes `pictures/preview/rgb222.png` and
 - SAPI-1: ZPS-1/MicroBASIC 2.4, ZPS-2/MIKOS and minimal JPR-1 presets;
   eight configurable slots, ANK-1/Consul keyboards, AND-1 display and DSM-1
   `.s1t` cassette loading. See [SAPI-1 setup and controls](docs/sapi1.md).
+- Maťo: the PMD 85 board model with Maťo's memory map, keyboard, buzzer and
+  video brake, built-in BASIC-G ROM, PMD 85 ROM modules and PMD 85 tapes
+  played in Maťo's pulse code; checked frame by frame against its webulator.
+  See [Maťo](docs/mato.md).
 - Sharp MZ-800 (phase 1): MZ-800 and MZ-700 modes via SW1, GDG 320x200 /
   4 colours and MZ-700 text, SN76489 and 8253 sound, `.mzf` cassettes from
   `/mz800/tapes` with instant load or tape turbo. See [Sharp MZ-800](docs/mz800.md).
@@ -72,7 +76,7 @@ board's grid. `--preview` also writes `pictures/preview/rgb222.png` and
   webového emulátoru `pmd85`;
 - sdílená SD vrstva (`src/platform/sd_files.*`) pro `/ondra/roms`,
   `/ondra/bins`, `/ondra/tapes`, `/pmd85/roms`, `/pmd85/modules` a
-  `/pmd85/tapes`, `/sordm5/roms`, `/sordm5/carts`, `/msx1/roms` a `/msx1/carts`,
+  `/pmd85/tapes`, `/mato/roms`, `/sordm5/roms`, `/sordm5/carts`, `/msx1/roms` a `/msx1/carts`,
   `/sapi1/...` a `/mz800/tapes`, včetně cache obrazů ve flash (EPROM
   Ondry, MegaROM MSX1); jeden výběr souborů pro všechna menu
   (`src/platform/sd_pick.*`: pevné řádky, řádky `SD` s velikostí, `!` u
@@ -84,7 +88,7 @@ board's grid. `--preview` also writes `pictures/preview/rgb222.png` and
 Co ještě chybí, je v [docs/roadmap.md](docs/roadmap.md).
 
 Mounted cassettes have a shared top-right overlay: a cassette icon followed
-by `filename: 42%`. Ondra, PMD 85, SAPI-1 and Sharp MZ-800 use their actual consumed tape
+by `filename: 42%`. Ondra, PMD 85, Maťo, SAPI-1 and Sharp MZ-800 use their actual consumed tape
 position, including rewind and completion. See [cassette overlay](docs/tape-overlay.md).
 
 ## Struktura
@@ -415,7 +419,8 @@ výměnu systémové ROM za soubor ze SD karty `docs/roms.md`.
 
 Vestavěné systémové ROM slouží jako záloha, když na SD není použitelný obraz.
 Každý stroj umí systémovou ROM vzít ze SD: MSX1 `/msx1/roms/bios.rom`,
-SORD M5 `/sordm5/roms/monitor.rom`, PMD 85 `/pmd85/roms/monit1.rom`, Ondra
+SORD M5 `/sordm5/roms/monitor.rom`, PMD 85 `/pmd85/roms/monit1.rom`, Maťo
+`/mato/roms/mato.rom`, Ondra
 `/ondra/roms/*_a.rom` + `*_b.rom`. Ondra, MSX1 a SORD M5 nabízejí výběr ROM při startu. ROM lze vybrat také
 v runtime menu (Scroll Lock). MSX1 s C-BIOS vyžaduje cartridge ze SD;
 SORD M5 má jako vestavěnou cartridge BASIC-F.

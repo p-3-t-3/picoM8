@@ -48,6 +48,8 @@ PICOM8_C := \
 	machines/pmd85/pmd85_bus.c machines/pmd85/pmd85_keyboard.c \
 	machines/pmd85/pmd85_machine.c machines/pmd85/pmd85_menu.c \
 	machines/pmd85/pmd85_video.c machines/pmd85/rom_monit1.c \
+	machines/pmd85/mato_machine.c machines/pmd85/mato_keyboard.c \
+	machines/pmd85/rom_mato.c \
 	machines/sordm5/sordm5_bus.c machines/sordm5/sordm5_keyboard.c \
 	machines/sordm5/sordm5_machine.c machines/sordm5/sordm5_menu.c \
 	machines/sordm5/rom_sord_basic.c machines/sordm5/rom_sord_monitor.c \

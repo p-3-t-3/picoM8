@@ -35,8 +35,18 @@ int  pmd85_tape_progress_percent(void);   // 100 = dočteno
 // reset. Data writes for MGSV are still discarded; TxEMPTY stays asserted.
 uint8_t pmd85_tape_io_read(uint8_t port);
 void pmd85_tape_io_write(uint8_t port, uint8_t value);
-void pmd85_tape_reset(int use_dsr);       // 85-1 byte USART; 85-2/2A/3 DSR waveform
+enum {
+    PMD85_TAPE_USART = 0,                 // 85-1: bytes through the 8251
+    PMD85_TAPE_DSR,                       // 85-2/2A/3: Manchester on DSR
+    PMD85_TAPE_MATO                       // Mato: pulse code on PC7
+};
+void pmd85_tape_reset(int mode);
 void pmd85_tape_advance(uint32_t tstates);
+// Mato: PC7 level of the same tape bytes in Mato's pulse code. A read from
+// the monitor's tape loader (`loader`) starts the tape, which stops again at
+// the end of each file; `unit` is the monitor's delay constant (C07Ch).
+// Returns 1 while no tape plays.
+uint8_t pmd85_tape_mato_read(int loader, uint8_t unit);
 void pmd85_tape_rewind(void);             // reset stroje pásku převine
 
 #ifdef __cplusplus

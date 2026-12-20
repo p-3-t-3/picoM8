@@ -7,23 +7,25 @@
 #define PMD85_SD_ROM_DIR    "/pmd85/roms"
 #define PMD85_SD_MODULE_DIR "/pmd85/modules"
 #define PMD85_SD_TAPE_DIR   "/pmd85/tapes"
+#define PMD85_SD_MATO_ROM_DIR "/mato/roms"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef enum {
-    PMD85_MEDIA_MONITOR = 0,        // /pmd85/roms/*.rom: 4 KB, 8 KB on 85-3
+    PMD85_MEDIA_MONITOR = 0,        // /pmd85/roms/*.rom: 4 KB, 8 KB on 85-3;
+                                    // Mato: /mato/roms/*.rom, 16 KB
     PMD85_MEDIA_MODULE,             // /pmd85/modules/*.rmm a *.mrm, až 8 MiB
     PMD85_MEDIA_TAPE,               // /pmd85/tapes/*.pmd a *.ptp
     PMD85_MEDIA_COUNT
 } pmd85_media_t;
 
 // Core 1 before boot: selected model's monitor/default BASIC and tape eject.
-// Only 85-1 can boot without its SD monitor. Returns 0 on monitor failure.
+// Only 85-1 and Mato can boot without an SD ROM. Returns 0 on monitor failure.
 int pmd85_storage_load_boot_assets(void);
 // Load the model's monitor and optional BASIC from the shared directories.
-// Failure preserves the previous monitor/model. Only 85-1 has a built-in
+// Failure preserves the previous monitor/model. 85-1 and Mato have a built-in
 // fallback. A module error is a warning in last_error, not a boot failure.
 int pmd85_storage_load_model(pmd85_variant_id_t id);
 const char *pmd85_storage_last_error(void);

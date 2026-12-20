@@ -9,6 +9,7 @@ soubor je záznam, odkud jsou a na základě čeho se šíří.
 | MSX1 | `src/machines/msx1/rom_cbios_msx1.c` | C-BIOS 0.29a, PAL | BSD 2-clause, viz `THIRD-PARTY.md` |
 | Ondra SPO-186 | `src/machines/ondra/rom_tesla_v5_{a,b}.c` | monitor Tesla V5 | níž |
 | PMD 85-1 | `src/machines/pmd85/rom_monit1.c` | monitor `monit1.rom` | svolení, níž |
+| Maťo | `src/machines/pmd85/rom_mato.c` | monitor, BASIC-G V2.1 and DEMO (16 kB) | provenance below |
 | SORD M5 | `src/machines/sordm5/rom_sord_monitor.c` | monitor M5 | níž |
 | SORD M5 | `src/machines/sordm5/rom_sord_basic.c` | cartridge BASIC-F | níž |
 | Sharp MZ-800 | `src/machines/mz800/rom_mz800_{monitor,ipl,cg}.c` | ROM 9Z-504M: MZ-700 monitor, IPL, CGROM | provenance below |
@@ -56,6 +57,14 @@ Unlike Sord, Sharp Corporation still exists; no permission is recorded
 here yet. The MZ-800 has no SD replacement for its ROM yet, so removing
 the built-in images would leave it without firmware.
 
+## Maťo — monitor and BASIC-G
+
+The 16 kB image is `roms/Mato-BASIC-G.rom` of the Maťo webulator, which
+ships it the same way (its `THIRD_PARTY.md`: Štátny majetok Závadka and the
+authors of Maťo's software). No permission is recorded here yet; as with
+Ondra, it goes if a rights holder asks. Maťo takes its ROM from the SD card
+too (`/mato/roms`), so the firmware does not depend on the built-in image.
+
 ## Systémová ROM ze SD karty
 
 Každý stroj bere systémovou ROM stejně: vestavěný obraz je jen záloha, aby
@@ -70,6 +79,7 @@ počítač naběhl bez karty, a kdykoliv ho přebije soubor ze SD. V runtime men
 | PMD 85-2 | Monitor | `/pmd85/roms` | `monit2.rom` | exactly 4 KB |
 | PMD 85-2A | Monitor | `/pmd85/roms` | `monit2A.rom` | exactly 4 KB |
 | PMD 85-3 | Monitor | `/pmd85/roms` | `monit3.rom` | exactly 8 KB |
+| Maťo | ROM | `/mato/roms` | `mato.rom` | exactly 16 KB |
 | Ondra SPO-186 | „EPROM" | `/ondra/roms` | první profil | dvojice 2–8 kB |
 
 MSX1 and SORD M5 select their system ROM before selecting a cartridge at

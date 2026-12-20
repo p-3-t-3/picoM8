@@ -19,7 +19,7 @@ static void model_row(int index, char *line, size_t size, void *ctx) {
 }
 
 static int choose_model(pmd85_variant_id_t selected) {
-    return menu_select_list("PMD 85 model", "Model", PMD85_VARIANT_COUNT,
+    return menu_select_list("PMD 85 model", "Model", PMD85_MODEL_COUNT,
                             (int)selected, model_row, NULL, MENU_FLAG_CANCEL);
 }
 
@@ -33,10 +33,11 @@ static void remember_model(void) {
 
 int pmd85_menu_prepare(void) {
     int selected = (int)pmd85_current_variant()->id;
+    if (selected >= PMD85_MODEL_COUNT) selected = PMD85_VARIANT_1;
     char saved[8];
     if (picom8_setting_get(MODEL_SETTING, saved, sizeof saved) && saved[0]) {
         int model = atoi(saved);
-        if (model >= 0 && model < PMD85_VARIANT_COUNT) selected = model;
+        if (model >= 0 && model < PMD85_MODEL_COUNT) selected = model;
     }
     for (;;) {
         selected = choose_model((pmd85_variant_id_t)selected);
@@ -53,6 +54,16 @@ int pmd85_menu_prepare(void) {
         remember_model();
         return 1;
     }
+}
+
+// Mato: its own ROM from /mato/roms, or the built-in BASIC-G ROM.
+int mato_menu_prepare(void) {
+    pmd85_select_variant(PMD85_VARIANT_MATO);
+    if (!pmd85_storage_load_boot_assets()) {
+        menu_message("ROM Maťa nelze načíst:", pmd85_storage_last_error());
+        return 0;
+    }
+    return 1;
 }
 
 enum {
@@ -126,7 +137,8 @@ static const char *detail_pending(pmd85_media_t media, const char *empty) {
 
 static const char *detail_monitor(void) {
     return detail_pending(PMD85_MEDIA_MONITOR,
-                          pending_model == PMD85_VARIANT_1 ? "vestavěný MONIT 1" : "chybí ROM");
+                          pmd85_has_builtin_monitor(pending_model)
+                          ? pmd85_builtin_monitor_name(pending_model) : "chybí ROM");
 }
 
 static const char *detail_model(void) { return pmd85_variant_get(pending_model)->name; }
@@ -240,10 +252,14 @@ static machine_menu_result_t menu_select(int index) {
         }
         return MACHINE_MENU_STAY;
     }
-    case ITEM_MONITOR:
-        choose_media(PMD85_MEDIA_MONITOR, "Výběr monitoru", "ROM",
-                     pending_model == PMD85_VARIANT_1 ? "IN vestavěný MONIT 1" : NULL);
+    case ITEM_MONITOR: {
+        char builtin[32];
+        snprintf(builtin, sizeof builtin, "IN %s", pmd85_builtin_monitor_name(pending_model));
+        choose_media(PMD85_MEDIA_MONITOR,
+                     pending_model == PMD85_VARIANT_MATO ? "Výběr ROM" : "Výběr monitoru",
+                     "ROM", pmd85_has_builtin_monitor(pending_model) ? builtin : NULL);
         return MACHINE_MENU_STAY;
+    }
     case ITEM_MODULE:
         choose_media(PMD85_MEDIA_MODULE, "Výběr ROM modulu", "Modul",
                      "-- bez modulu");
@@ -251,8 +267,7 @@ static machine_menu_result_t menu_select(int index) {
     case ITEM_TAPE:
         return choose_tape();
     case ITEM_SCREEN:
-        pmd85_video_mode_set((pmd85_video_mode_get() + 1) %
-                             PMD85_VIDEO_MODE_COUNT);
+        pmd85_video_mode_set(pmd85_video_mode_next(pmd85_video_mode_get()));
         return MACHINE_MENU_STAY;
     case ITEM_APPLY:
         return apply_changes();
@@ -266,5 +281,31 @@ const machine_menu_t pmd85_menu = {
     .count = (int)(sizeof items / sizeof items[0]),
     .open = menu_open,
     .select = menu_select,
+    .cancel = NULL,
+};
+
+// Mato: the PMD 85 menu without the model choice; its "monitor" is the
+// whole 16 KB ROM.
+static const machine_menu_item_t mato_items[] = {
+    { "ROM", detail_monitor, NULL },
+    { "ROM modul", detail_module, NULL },
+    { "Použít změny", detail_apply, NULL },
+    { "Kazeta", detail_tape, NULL },
+    { "Obraz", detail_screen, swatch_screen },
+};
+
+static machine_menu_result_t mato_menu_select(int index) {
+    static const int item[] = {
+        ITEM_MONITOR, ITEM_MODULE, ITEM_APPLY, ITEM_TAPE, ITEM_SCREEN
+    };
+    return index >= 0 && index < (int)(sizeof item / sizeof item[0])
+         ? menu_select(item[index]) : MACHINE_MENU_STAY;
+}
+
+const machine_menu_t mato_menu = {
+    .items = mato_items,
+    .count = (int)(sizeof mato_items / sizeof mato_items[0]),
+    .open = menu_open,
+    .select = mato_menu_select,
     .cancel = NULL,
 };

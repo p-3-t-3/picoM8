@@ -46,6 +46,25 @@ static const pmd85_palette_t palettes[PMD85_VIDEO_MODE_COUNT] = {
           VGA_RGB4(3, 3, 3), VGA_RGB4(2, 2, 2) },
         0xCu,
     },
+    // Mato ignores bits 6-7: one colour, the webulator's screen colours.
+    [PMD85_VIDEO_MATO_WHITE] = {
+        "Bílá",
+        { VGA_RGB4(3, 3, 3), VGA_RGB4(3, 3, 3),
+          VGA_RGB4(3, 3, 3), VGA_RGB4(3, 3, 3) },
+        0x0u,
+    },
+    [PMD85_VIDEO_MATO_GREEN] = {
+        "Zelená",
+        { VGA_RGB4(0, 3, 1), VGA_RGB4(0, 3, 1),
+          VGA_RGB4(0, 3, 1), VGA_RGB4(0, 3, 1) },
+        0x0u,
+    },
+    [PMD85_VIDEO_MATO_AMBER] = {
+        "Jantar",
+        { VGA_RGB4(3, 2, 0), VGA_RGB4(3, 2, 0),
+          VGA_RGB4(3, 2, 0), VGA_RGB4(3, 2, 0) },
+        0x0u,
+    },
 };
 
 static uint8_t video_mode_index = PMD85_VIDEO_COLOR;
@@ -64,6 +83,12 @@ void pmd85_video_mode_set(int mode) {
 
 const char *pmd85_video_mode_name(int mode) {
     return palette_for_mode((uint8_t)mode)->name;
+}
+
+int pmd85_video_mode_next(int mode) {
+    if (mode >= PMD85_VIDEO_MATO_WHITE)
+        return mode + 1 < PMD85_VIDEO_MODE_COUNT ? mode + 1 : PMD85_VIDEO_MATO_WHITE;
+    return (mode + 1) % PMD85_VIDEO_PMD_COUNT;
 }
 
 uint8_t pmd85_video_mode_swatch(int mode) {

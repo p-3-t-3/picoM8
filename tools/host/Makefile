@@ -335,6 +335,8 @@ PMD85_TEST_C := host_main.c $(SRC)/core/machine_ram.c $(SRC)/core/video.c \
     $(SRC)/machines/pmd85/pmd85_machine.c $(SRC)/machines/pmd85/pmd85_menu.c \
     $(SRC)/machines/pmd85/pmd85_keyboard.c $(SRC)/machines/pmd85/pmd85_video.c \
     $(SRC)/machines/pmd85/rom_monit1.c $(SRC)/platform/sd_pick.c \
+    $(SRC)/machines/pmd85/mato_machine.c $(SRC)/machines/pmd85/mato_keyboard.c \
+    $(SRC)/machines/pmd85/rom_mato.c \
     $(SRC)/platform/machine_images.c settings_stub.c
 PMD85_TEST_CPP := $(SRC)/machines/pmd85/pmd85_storage.cpp \
     $(SRC)/machines/pmd85/pmd85_module.cpp $(SRC)/machines/pmd85/pmd85_tape.cpp
@@ -378,8 +380,10 @@ pmd85_model_test: $(PMD85_TEST_C) $(PMD85_TEST_CPP) \
 		-DPICOM8_PMD85_HOST_SD -x c++ -c host_main.c -o .pmd85-test/sd.o
 	$(CXX) $(CFLAGS) .pmd85-test/*.o -o $@
 
+# Mato is checked frame by frame against its webulator (needs node).
+MATO_WEBULATOR ?= $(HOME)/iCloud/Vyvoj/webulators/mato
 test-pmd85: pmd85_model_test
-	./pmd85_model_test "$(PMD85_REFERENCE)"
+	./pmd85_model_test "$(PMD85_REFERENCE)" "$(wildcard $(MATO_WEBULATOR))"
 
 ondra_menu_test: ondra_menu_test.c $(SRC)/machines/ondra/ondra_menu.c settings_stub.c \
                  $(SRC)/core/machine.h $(SRC)/machines/ondra/ondra_snapshot.h
@@ -416,7 +420,7 @@ menushot: $(MENU_OBJS) pico/stdlib.h
 # Obrázky do dokumentace (SVGA zvětšuje framebuffer 2x).
 docs-img: menushot
 	./menushot logo logo.ppm
-	./menushot machines machines.ppm 5
+	./menushot machines machines.ppm 6
 	python3 pgm2png.py --scale 2 logo.ppm machines.ppm
 	mkdir -p ../../docs/img
 	mv logo.png ../../docs/img/picom8_logo.png

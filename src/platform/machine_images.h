@@ -21,7 +21,7 @@ typedef struct machine_image {
 
 extern const machine_image_t machine_image_ondra, machine_image_pmd85,
     machine_image_sapi1, machine_image_sordm5, machine_image_msx1,
-    machine_image_mz800;
+    machine_image_mz800, machine_image_mato;
 
 #ifdef __cplusplus
 }

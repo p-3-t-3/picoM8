@@ -14,19 +14,30 @@
 // z rozepsaných dat.
 static const video_source_t *src;
 
-static unsigned overlay_first, overlay_height;
+static unsigned overlay_first[2], overlay_height[2];
 static void (*overlay_compose)(unsigned y, uint8_t *row, unsigned width);
 
-void video_set_row_overlay(unsigned first, unsigned height,
-                           void (*compose)(unsigned y, uint8_t *row, unsigned width)) {
-    overlay_first = first;
-    overlay_height = height;
+void video_set_row_overlays(unsigned first, unsigned height,
+                            unsigned first2, unsigned height2,
+                            void (*compose)(unsigned y, uint8_t *row, unsigned width)) {
+    overlay_first[0] = first;
+    overlay_height[0] = height;
+    overlay_first[1] = first2;
+    overlay_height[1] = height2;
     overlay_compose = compose;
 }
 
+void video_set_row_overlay(unsigned first, unsigned height,
+                           void (*compose)(unsigned y, uint8_t *row, unsigned width)) {
+    video_set_row_overlays(first, height, 0, 0, compose);
+}
+
 uint8_t *video_row_begin(unsigned y, uint8_t *dst, uint8_t *scratch) {
-    return overlay_compose && y >= overlay_first && y - overlay_first < overlay_height
-        ? scratch : dst;
+    if (!overlay_compose) return dst;
+    for (unsigned band = 0; band < 2; ++band)
+        if (y >= overlay_first[band] && y - overlay_first[band] < overlay_height[band])
+            return scratch;
+    return dst;
 }
 
 void video_row_end(unsigned y, uint8_t *dst, uint8_t *row, unsigned width) {

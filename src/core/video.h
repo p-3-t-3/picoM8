@@ -83,6 +83,11 @@ int  video_consume(uint8_t *fb, unsigned pitch);
 // live scanout. Rows outside its range are rendered directly, as usual.
 void video_set_row_overlay(unsigned first, unsigned height,
                            void (*compose)(unsigned y, uint8_t *row, unsigned width));
+// The same with two row bands (for example one at the top, one at the
+// bottom); an empty band has height 0.
+void video_set_row_overlays(unsigned first, unsigned height,
+                            unsigned first2, unsigned height2,
+                            void (*compose)(unsigned y, uint8_t *row, unsigned width));
 uint8_t *video_row_begin(unsigned y, uint8_t *dst, uint8_t *scratch);
 void video_row_end(unsigned y, uint8_t *dst, uint8_t *row, unsigned width);
 

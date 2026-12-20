@@ -32,6 +32,7 @@ void sn76489_tape_monitor_set(uint8_t active, uint8_t level);
 void sn76489_cassette_reset(uint8_t cassette_level);
 void sn76489_cassette_advance(uint8_t cassette_level, uint32_t tstates);
 void sn76489_pmd85_reset(void);
+// Bit 0/1: PMD 85 1 kHz/4 kHz tones; bit 3: direct speaker level (Mato).
 void sn76489_pmd85_set_bits(uint8_t bits);
 void sn76489_pmd85_advance(uint32_t tstates);
 /* CPU-timed fixed-frequency machine beeper (for example ANK-1). */

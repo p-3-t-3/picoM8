@@ -29,6 +29,15 @@ void i8080_interrupt(int data);
  * The callback may acknowledge a board's interrupt controller here. */
 void i8080_set_interrupt_ack(int (*acknowledge)(void));
 
+/* Machines whose bus stretches CPU cycles (Mato's video brake) pass a table
+ * of 512 bytes: entry op is the instruction, entry 256 + op the same
+ * instruction when a conditional CALL/RET is taken. The low nibble applies
+ * when the instruction starts on an even T-state, the high nibble on an odd
+ * one; the core adds nibble - 1 T-states. NULL adds nothing;
+ * i8080_init() clears the table, reset keeps it. */
+void i8080_set_cycle_adjust(const uint8_t *table);
+uint16_t i8080_pc(void);
+
 void i8080_get_state(i8080_state_t *s);
 void i8080_set_state(const i8080_state_t *s);
 

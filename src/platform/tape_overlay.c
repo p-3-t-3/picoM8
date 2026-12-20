@@ -13,13 +13,13 @@ static unsigned overlay_x, overlay_width, text_width;
 static const machine_iface_t *last_machine;
 static uint32_t last_name_hash, finished_at;
 static int last_percent = -1, finished, tape_visible;
-static unsigned last_led_space;
 
 static const machine_iface_t *led_machine;
 static uint8_t led_bits, led_recent, led_count;
 static uint32_t led_changed_at;
 static unsigned led_width, led_label_width[MACHINE_LED_MAX];
 static int leds_visible;
+static unsigned led_top;            // first row of the LED band (bottom right)
 
 static const uint8_t led_dot[LED_D]  = { 0x1C, 0x3E, 0x7F, 0x7F, 0x7F, 0x3E, 0x1C };
 static const uint8_t led_ring[LED_D] = { 0x1C, 0x22, 0x41, 0x41, 0x41, 0x22, 0x1C };
@@ -57,9 +57,13 @@ static void compose_leds(unsigned y, uint8_t *row) {
 }
 
 static void compose_row(unsigned y, uint8_t *row, unsigned width) {
+    if (leds_visible && y >= led_top && y - led_top < HEIGHT &&
+        MARGIN + led_width <= width) {
+        compose_leds(y - led_top, row + width - MARGIN - led_width);
+        return;
+    }
+    if (y < MARGIN || y - MARGIN >= HEIGHT) return;
     y -= MARGIN;
-    if (leds_visible && MARGIN + led_width <= width)
-        compose_leds(y, row + MARGIN);
     if (!tape_visible || overlay_x + overlay_width > width) return;
     row += overlay_x;
     const uint8_t fg = VGA_RGB4(3, 3, 3), bg = VGA_RGB4(0, 0, 0);
@@ -127,18 +131,15 @@ static void prepare_tape(const machine_iface_t *machine, uint32_t now_ms) {
     }
     if (finished && (uint32_t)(now_ms - finished_at) >= 2000u) return;
     tape_visible = 1;
-    // Visible LEDs take the left part; the file name shortens to fit beside.
-    unsigned led_space = leds_visible ? led_width + GAP : 0;
-    if (!changed && percent == last_percent && led_space == last_led_space) return;
+    if (!changed && percent == last_percent) return;
     last_machine = machine;
     last_name_hash = name_hash;
     last_percent = percent;
-    last_led_space = led_space;
 
     char suffix[9];
     snprintf(suffix, sizeof suffix, ": %d%%", percent);
-    int max_chars = ((int)VGA_FB_W - 2 * MARGIN - 2 * PADDING - ICON_W - GAP -
-                     (int)led_space) / 6 - (int)strlen(suffix);
+    int max_chars = ((int)VGA_FB_W - 2 * MARGIN - 2 * PADDING - ICON_W - GAP) / 6 -
+                    (int)strlen(suffix);
     if (max_chars < 0) max_chars = 0;
     fb_text_ellipsize(label, sizeof label - sizeof suffix, status.name,
                       (unsigned)max_chars);
@@ -152,8 +153,16 @@ void tape_overlay_prepare_leds(const machine_iface_t *machine, uint32_t now_ms,
                                int led_mode) {
     prepare_leds(machine, now_ms, led_mode);
     prepare_tape(machine, now_ms);
+    // The cassette sits at the top right, the LEDs at the bottom right of the
+    // machine's picture, where they cover the least of most screens.
+    unsigned height = machine && machine->video && machine->video->height
+                    ? machine->video->height : VGA_FB_H;
+    if (height > VGA_FB_H) height = VGA_FB_H;
+    led_top = height >= 2 * (MARGIN + HEIGHT) ? height - MARGIN - HEIGHT : MARGIN;
     if (leds_visible || tape_visible)
-        video_set_row_overlay(MARGIN, HEIGHT, compose_row);
+        video_set_row_overlays(tape_visible ? MARGIN : 0, tape_visible ? HEIGHT : 0,
+                               leds_visible ? led_top : 0, leds_visible ? HEIGHT : 0,
+                               compose_row);
     else
         video_set_row_overlay(0, 0, NULL);
 }

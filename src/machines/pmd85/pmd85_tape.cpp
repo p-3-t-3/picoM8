@@ -132,8 +132,15 @@ __attribute__((noinline)) static void signal_next_half(void) {
     }
 }
 
+static void mato_advance(uint32_t tstates);
+static void mato_rewind(void);
+
 void PICOM8_I8080_FUNC(pmd85_tape_advance)(uint32_t tstates) {
     if (!signal_mode || !tape_open) return;
+    if (signal_mode == PMD85_TAPE_MATO) {
+        if (signal_armed) mato_advance(tstates);
+        return;
+    }
     if (status_gap < 0xffffu) status_gap += tstates;
     if (!signal_armed) return;
     half_clock += tstates * TAPE_HALF_HZ;
@@ -143,6 +150,159 @@ void PICOM8_I8080_FUNC(pmd85_tape_advance)(uint32_t tstates) {
     }
 }
 
+static void signal_arm(void) {
+    signal_armed = 1;
+    pilot_left = 7200; // three seconds of mark before the header
+    half_clock = 0;
+}
+
+// ---------------------------------------------------------------------
+// Mato: the same bytes as a PMD 85 tape, written as pulses on PC7. The
+// monitor (MGSV at 8F60h) writes every bit as a high pulse and a low gap of
+// 2 units: 1 unit high is 0, 3 units high is 1, a unit being the delay loop
+// count at C07Ch. MGLD (8F49h) waits for a rising edge and samples 2 units
+// later. A block starts with zeros and a 1; every byte is a 1 (start) and
+// eight bits, LSB first. The header block is the sync byte 55h, the 14
+// header bytes (as on PMD 85) and their checksum; the data block follows with
+// its length + 1 bytes and a checksum. The PMD 85 leader (FFh, 00h, 55h runs)
+// is dropped: the bytes after a run of 55h are the header.
+// ---------------------------------------------------------------------
+enum {
+    MATO_SCAN = 0,          // looking for the header after a 55h run
+    MATO_HEAD_LEAD,         // zeros, then 55h and the header
+    MATO_HEAD,
+    MATO_DATA_LEAD,         // zeros, a 1, then the data block
+    MATO_DATA,
+    MATO_END
+};
+#define MATO_HEAD_ZEROS 300u
+#define MATO_DATA_ZEROS 600u    // the monitor prints the header meanwhile
+#define MATO_HEADER_BYTES 15u   // 14 header bytes and the checksum
+// One pass of the monitor's delay loop with the video brake and call
+// overhead, as measured in MGLD (73 passes take about 1400 T-states), and
+// the time MGSV spends between bits. MGLD samples about 1400 T-states after
+// a rising edge and needs a few hundred more before the next one.
+#define MATO_LOOP_TSTATES 19u
+#define MATO_GAP_EXTRA 200u
+
+static uint8_t mato_state;
+static uint8_t mato_header[MATO_HEADER_BYTES];
+static uint8_t mato_header_pos;
+static uint8_t mato_run55;
+static uint16_t mato_zeros;
+static uint32_t mato_data_left;
+static uint8_t mato_byte, mato_bits_left;   // bits of the byte being sent
+static uint8_t mato_sync_one;               // data block: the 1 before the bytes
+static uint32_t mato_high, mato_low;        // T-states left in the current bit
+static uint32_t mato_unit = 32u * MATO_LOOP_TSTATES;
+
+static void mato_rewind(void) {
+    mato_state = MATO_SCAN;
+    mato_header_pos = mato_run55 = 0;
+    mato_bits_left = 0;
+    mato_high = mato_low = 0;
+}
+
+static void mato_load_byte(uint8_t value) {
+    mato_byte = value;
+    mato_bits_left = 9;                 // start bit + 8
+}
+
+// Next bit to send: 0, 1, or -1 at the end of the tape.
+static int mato_next_bit(void) {
+    for (;;) {
+        if (mato_bits_left) {
+            const unsigned index = 9u - mato_bits_left--;
+            return index == 0 ? 1 : (mato_byte >> (index - 1u)) & 1u;
+        }
+        switch (mato_state) {
+        case MATO_SCAN: {
+            uint8_t value;
+            if (!tape_byte(&value)) { mato_state = MATO_END; return -1; }
+            if (value == 0x55u) {
+                if (mato_run55 < 255u) ++mato_run55;
+                continue;
+            }
+            if (mato_run55 < 8u) { mato_run55 = 0; continue; }
+            mato_run55 = 0;
+            mato_header[0] = value;
+            for (unsigned i = 1; i < MATO_HEADER_BYTES; ++i)
+                if (!tape_byte(&mato_header[i])) { mato_state = MATO_END; return -1; }
+            mato_header_pos = 0;
+            mato_zeros = MATO_HEAD_ZEROS;
+            mato_state = MATO_HEAD_LEAD;
+            continue;
+        }
+        case MATO_HEAD_LEAD:
+            if (mato_zeros) { --mato_zeros; return 0; }
+            mato_load_byte(0x55u);
+            mato_state = MATO_HEAD;
+            continue;
+        case MATO_HEAD:
+            if (mato_header_pos < MATO_HEADER_BYTES) {
+                mato_load_byte(mato_header[mato_header_pos++]);
+                continue;
+            }
+            mato_data_left = (uint32_t)(mato_header[4] | (mato_header[5] << 8)) + 2u;
+            mato_zeros = MATO_DATA_ZEROS;
+            mato_sync_one = 1;
+            mato_state = MATO_DATA_LEAD;
+            continue;
+        case MATO_DATA_LEAD:
+            if (mato_zeros) { --mato_zeros; return 0; }
+            mato_state = MATO_DATA;
+            if (mato_sync_one) { mato_sync_one = 0; return 1; }
+            continue;
+        case MATO_DATA: {
+            uint8_t value;
+            if (!mato_data_left) {
+                // File done: stop the tape like the webulator's AUTO; the
+                // next MGLD starts it again at the following file.
+                mato_state = MATO_SCAN;
+                signal_armed = 0;
+                return -1;
+            }
+            if (!tape_byte(&value)) { mato_state = MATO_END; return -1; }
+            --mato_data_left;
+            mato_load_byte(value);
+            continue;
+        }
+        default:
+            return -1;
+        }
+    }
+}
+
+// Runs only while a tape plays; kept in flash, out of the SRAM hot path.
+__attribute__((noinline)) static void mato_advance(uint32_t tstates) {
+    while (tstates) {
+        if (!mato_high && !mato_low) {
+            const int bit = mato_next_bit();
+            if (bit < 0) { signal_level = signal_armed ? 0 : 1; return; }
+            mato_high = (bit ? 3u : 1u) * mato_unit;
+            mato_low = 2u * mato_unit + MATO_GAP_EXTRA;
+        }
+        uint32_t *phase = mato_high ? &mato_high : &mato_low;
+        signal_level = mato_high != 0;
+        const uint32_t step = tstates < *phase ? tstates : *phase;
+        *phase -= step;
+        tstates -= step;
+    }
+    signal_level = mato_high != 0;
+}
+
+uint8_t pmd85_tape_mato_read(int loader, uint8_t unit) {
+    if (signal_mode != PMD85_TAPE_MATO || !tape_open) return 1;
+    if (!signal_armed) {
+        if (!loader || mato_state == MATO_END) return 1;
+        signal_armed = 1;
+        mato_unit = (uint32_t)(unit ? unit : 32u) * MATO_LOOP_TSTATES;
+        mato_high = mato_low = 0;
+        signal_level = 0;
+    }
+    return signal_level;
+}
+
 uint8_t pmd85_tape_io_read(uint8_t port) {
     // Tape output is not modelled: the transmitter is always idle, including
     // after a load when the monitor polls TxEMPTY before returning.
@@ -150,11 +310,7 @@ uint8_t pmd85_tape_io_read(uint8_t port) {
         if (signal_mode && tape_open && !receiver_enabled) {
             // Auto-play when the monitor enters its tight DSR edge loop.
             // Ordinary keyboard/serial polling must leave an inserted tape idle.
-            if (!signal_armed && status_seen && status_gap < 64u) {
-                signal_armed = 1;
-                pilot_left = 7200; // three seconds of mark before the header
-                half_clock = 0;
-            }
+            if (!signal_armed && status_seen && status_gap < 64u) signal_arm();
             status_seen = 1;
             status_gap = 0;
             return (uint8_t)(STATUS_TXRDY | STATUS_TXEMPTY |
@@ -184,14 +340,15 @@ void pmd85_tape_io_write(uint8_t port, uint8_t value) {
     }
 }
 
-void pmd85_tape_reset(int use_dsr) {
-    signal_mode = use_dsr != 0;
+void pmd85_tape_reset(int mode) {
+    signal_mode = (uint8_t)mode;
     usart_mode_pending = 1;
     receiver_enabled = 0;
     pmd85_tape_rewind();
 }
 
 void pmd85_tape_rewind(void) {
+    mato_rewind();
     signal_armed = status_seen = signal_level = frame_active = 0;
     half_clock = pause_left = pilot_left = leader_phase = leader_count = 0;
     status_gap = 0xffffu;

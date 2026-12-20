@@ -260,8 +260,13 @@ static inline int16_t sample_fifo_pop(void) {
     return sample;
 }
 
+// Bit 0: 1 kHz tone, bit 1: 4 kHz tone (PMD 85 PC0/PC1); bit 3: the
+// speaker level itself (Mato's PC1 buzzer, square waves made by software).
+#define PMD85_SOUND_BITS 0x0bu
+
 static inline int16_t pmd85_mix_sample(uint8_t bits) {
     int32_t mix = 0;
+    if (bits & 8u) mix += PMD85_BEEPER_MIX_HIGH;
     if (bits & 1u)
         mix += (psg.pmd85_phase_1k & 0x80000000u)
              ? PMD85_BEEPER_MIX_HIGH
@@ -275,7 +280,7 @@ static inline int16_t pmd85_mix_sample(uint8_t bits) {
 
 static inline void pmd85_apply_pending_bits(void) {
     if (!psg.pmd85_bits_dirty) return;
-    psg.pmd85_bits = psg.pmd85_pending_bits & 3u;
+    psg.pmd85_bits = psg.pmd85_pending_bits & PMD85_SOUND_BITS;
     psg.pmd85_bits_dirty = 0;
 }
 
@@ -614,7 +619,7 @@ void sn76489_pmd85_reset(void) {
 void sn76489_pmd85_set_bits(uint8_t bits) {
     psg_lock_enter();
     if (psg.audio_suspended) psg.suspend_valid = false;
-    psg.pmd85_pending_bits = bits & 3u;
+    psg.pmd85_pending_bits = bits & PMD85_SOUND_BITS;
     psg.pmd85_bits_dirty = psg.pmd85_pending_bits != psg.pmd85_bits;
 #if PICOM8_AUDIO_BATCH
     // After the writing instruction, flush all earlier/current cycles with
@@ -638,7 +643,7 @@ void PICOM8_HOT_FUNC(sn76489_pmd85_advance)(uint32_t tstates) {
     while (tstates) {
         uint32_t room = psg.pmd85_sample_cycles_left;
         uint32_t chunk = (tstates < room) ? tstates : room;
-        uint8_t bits = psg.pmd85_bits & 3u;
+        uint8_t bits = psg.pmd85_bits & PMD85_SOUND_BITS;
 
         psg.pmd85_phase_1k +=
             (uint32_t)((uint64_t)PMD85_BEEPER_1K_STEP * chunk);

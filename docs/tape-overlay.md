@@ -52,7 +52,9 @@ writes `tools/host/tape_overlay.ppm`, a layout preview from the real renderer.
 
 ## Machine LEDs
 
-The same strip shows the emulated machine's indicator LEDs on the left:
+The bottom-right corner of the machine's picture shows its indicator LEDs
+(at the bottom, where they cover the least of most screens; on SORD M5, MSX1
+and MZ-800 that is the border):
 a dot in the LED's colour while lit, a grey ring while dark, each with its
 label. A machine lists its LEDs in `machine_iface_t` (`leds`, `led_count`)
 and returns the lit ones as bits from `led_state()`, read once per rendered
@@ -63,6 +65,7 @@ frame from a latch the emulation already keeps.
 | Ondra SPO 186 | LED1 (green), LED2 (yellow) | port 0Ah bits 0 and 1, lit at 0 |
 | SAPI-1 (ANK-1) | SHIFT (green), ERR (red) | ANK-1 output latch bits 5 and 7, lit at 1 |
 | PMD 85 (all models) | PC2 (yellow), PC3 (red) | system PIO port C bits 2 and 3, lit at 1 |
+| Maťo | PC2 (yellow), PC3 (red) | 8255 port C bits 2 and 3, lit at 1 (after MAME; see [Maťo](mato.md)) |
 
 MicroBASIC lights SHIFT only during part of its keyboard scan, so SAPI-1
 reports an LED lit at any time in a frame and keeps it on for three frames,
@@ -85,7 +88,7 @@ session:
 - **vždy**: always, lit or dark;
 - **vypnuto**: never.
 
-A visible cassette label shortens to fit beside the LEDs. The host test
-`test-tape-overlay` checks colours, rings, the hold time, the three modes and
-the shared row with a long cassette name; `test-sapi1` checks that the LEDs
+The cassette stays at the top with its full width. The host test
+`test-tape-overlay` checks the LED position, colours, rings, the hold time,
+the three modes and a long cassette name shown at the same time; `test-sapi1` checks that the LEDs
 stay dark while MicroBASIC idles and SHIFT lights while a shifted key is held.

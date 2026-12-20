@@ -39,7 +39,7 @@ PREVIEW_DIR = os.path.join(PICTURE_DIR, "preview")
 PREVIEW_SCALE = 3
 
 # picoM8 machines, in menu order; the picture is pictures/<machine>.png
-MACHINES = ["ondra", "pmd85", "sapi1", "sordm5", "msx1", "mz800"]
+MACHINES = ["ondra", "pmd85", "mato", "sapi1", "sordm5", "msx1", "mz800"]
 
 
 def read_png(path):
