@@ -60,7 +60,7 @@ RETRO_SRCS := \
 
 # --- stroje ----------------------------------------------------------
 ifeq ($(MACHINE),ondra)
-VERSION      := 0.14
+VERSION      := 0.15
 INCS         += -I$(SRC)/machines/ondra
 MACHINE_SRCS := \
     $(SRC)/machines/ondra/ondra_bus.c \

@@ -113,7 +113,11 @@ static int stage_bin(File &file, bin_info_t *info, uint8_t *data, uint8_t *mask)
     return 0;
 }
 
-static void fresh_machine(void) {
+// Like pressing RESET before loading from tape: the running program may have
+// disabled interrupts or video, or patched the system ROM copied to RAM.
+// The warm reset maps the EPROM back and the monitor sets itself up again;
+// RAM the monitor does not use survives, as on the real machine.
+static void restart_monitor(void) {
     // The menu owns execution while the emulation core waits. Run one
     // emulated second so the selected monitor initializes ports, video,
     // stack and system variables before a self-starting BIN takes over.
@@ -121,7 +125,7 @@ static void fresh_machine(void) {
     // emulator's initial power-on values instead of inheriting a previous BIN.
     z80_state_t power_on = {};
     z80_set_state(&power_on);
-    ondra_machine.reset(1);
+    ondra_machine.reset(0);
     for (int frame = 0; frame < ONDRA_BIN_WARMUP_FRAMES; ++frame) {
         ondra_machine.run_frame();
         if ((frame & 7) == 0) usb_keyboard_host_task();
@@ -129,7 +133,7 @@ static void fresh_machine(void) {
 }
 
 static void apply_bin(const bin_info_t *info, const uint8_t *data, const uint8_t *mask) {
-    if (info->has_start) fresh_machine();
+    if (info->has_start) restart_monitor();
     // Data-only BINs keep the current CPU, tape and peripheral state.
     // Preserve the existing loader's RAM mapping behavior for both forms.
     ondra_map_ram();

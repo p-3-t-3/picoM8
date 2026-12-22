@@ -194,11 +194,13 @@ static uint8_t *read_file(const char *path, size_t *len) {
 
 static void emulate_frame(int with_input);
 
-// Nahraje soubor do čerstvě nastartovaného stroje:
+// Nahraje soubor do stroje:
 //   1. přečíst a zkontrolovat — vadný soubor nesmí zrušit běžící hru,
-//   2. u spustitelného obsahu studený reset a pár snímků ROM, aby
-//      proběhla její inicializace (videořádky v 8253, porty, systémové
-//      proměnné v RAM); data pro běžící program jdou do stroje jak je,
+//   2. u spustitelného obsahu teplý reset (jako tlačítko RESET, RAM
+//      zůstává) a pár snímků ROM, aby proběhla její inicializace
+//      (videořádky v 8253, porty, systémové proměnné v RAM, případně
+//      kopie systémové ROM v RAM); data pro běžící program jdou do
+//      stroje jak je,
 //   3. teprve pak nahrát a spustit.
 // Bez kroku 2 dostal nový program stroj ve stavu, v jakém ho nechal ten
 // předchozí, a některé se rozběhly až na druhý pokus.
@@ -217,7 +219,7 @@ static int load_path(const char *path, char *err, size_t err_size) {
     }
 
     if (fresh) {
-        RM->machine->reset(1);
+        RM->machine->reset(0);
         for (int i = 0; i < RM->warmup_frames; ++i) emulate_frame(0);
         retro_audio_discard();
     }

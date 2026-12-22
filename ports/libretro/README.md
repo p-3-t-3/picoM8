@@ -63,8 +63,9 @@ zopakuj, systém spouští tu verzi, která ho zapsala.
 ### Ondra SPO 186
 
 - **Hry:** `/storage/roms/ondra/*.bin`. BIN má bloky 0x01 (adresa, délka,
-  data) a volitelně start 0x02. Spustitelný BIN jde do čerstvého stroje
-  (reset + 1 s náběhu EPROM), datový do běžícího.
+  data) a volitelně start 0x02. Před spustitelným BIN proběhne
+  teplý reset a 1 s náběhu EPROM, jako RESET před nahráním z kazety; RAM,
+  kterou monitor nepoužívá, zůstává. Datový BIN jde do běžícího stroje.
 - **EPROM:** vestavěná je ViLi v27. Další patří do `<system>/ondra/roms`
   (ROCKNIX: `/storage/roms/bios/ondra/roms`) jako `jméno_a.rom` a
   `jméno_b.rom`, 2/4/8 kB; chybějící patici doplní ViLi. Změna volby
@@ -129,7 +130,7 @@ CORE=./picom8_ondra_libretro.so ./harness nogame
 ./harness menu hra.bin            # snímky menu do *.ppm
 ./harness combo hra.bin           # Select+X nesmí otevřít menu
 ./harness fresh dir/b.bin         # RAM/obraz po čerstvém spuštění
-./harness reload dir/a.bin        # a, pak z menu b: musí sedět s fresh
+./harness reload dir/a.bin        # a, pak z menu b: obraz musí sedět s fresh
 ./harness keysmenu dir/HRA.BIN    # X v menu, uložení HRA.keys
 ./harness keyscancel dir/HRA.BIN  # B na stránce tlačítek nic neuloží
 ./harness keysreset dir/HRA.BIN   # „Vše výchozí“ soubor smaže

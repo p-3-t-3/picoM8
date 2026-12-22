@@ -411,7 +411,7 @@ static int bin_walk(const uint8_t *d, size_t n, int apply,
     return 0;
 }
 
-// BIN se start blokem je program a chce čerstvý stroj. BIN bez něj jsou
+// BIN se start blokem je program a chce monitor po (teplém) resetu. BIN bez něj jsou
 // jen data pro běžící program a nahrají se bez resetu (stejně jako na
 // desce v bin_files.cpp).
 static int ondra_check_content(const uint8_t *data, size_t len, int *fresh,

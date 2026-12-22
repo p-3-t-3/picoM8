@@ -49,6 +49,9 @@ static void sequential(const char *profile,const std::vector<uint8_t> &a,const s
     uint32_t running=ram_crc(); z80_snapshot_state_t run_cpu={}; z80_get_snapshot_state(&run_cpu);
     assert(load("/game-b.bin"));
     for(unsigned f=0;f<120;++f) ondra_machine.run_frame();
+    // A warm reset keeps RAM, so start from the same contents: anything else
+    // left over from game B must not reach game A.
+    memset(ondra_ram(),0xA5,65536);
     assert(load("/game-a.bin")); z80_get_snapshot_state(&again);
     if(loaded!=ram_crc() || memcmp(&first,&again,sizeof first)) {
         fprintf(stderr,"%s: first RAM=%08X repeated RAM=%08X, IX=%04X/%04X IY=%04X/%04X I=%02X/%02X AFprime=%02X%02X/%02X%02X\n",profile,
@@ -76,7 +79,7 @@ int main(int argc,char **argv) {
     z80_state_t initialized={}; z80_get_state(&initialized);
     assert(initialized.pc==0x4000 && initialized.sp!=0x1111);
     assert(!memcmp(ondra_ram()+0x4000,"\xC3\x00\x40",3) && ondra_ram()[65535]==0x5A);
-    assert(ondra_ram()[0x3000]==0); // Unwritten RAM comes from the reset, not the staging buffer.
+    assert(ondra_ram()[0x9000]==0xA5); // Warm reset: unwritten RAM survives, not the staging buffer.
     uint64_t ticks,frames; ondra_snapshot_get_time(&ticks,&frames); assert(frames==50);
 
     // Data-only files retain CPU, hardware, timing and active tape, including

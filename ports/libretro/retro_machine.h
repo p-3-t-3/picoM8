@@ -68,7 +68,7 @@ typedef struct {
     // a RM_AV_CHANGED (jiná frekvence nebo rozměr obrazu).
     int  (*apply_options)(retro_environment_t env);
     // Jen kontrola obsahu, stroje se nedotkne. Do *fresh zapíše 1, pokud
-    // obsah chce čerstvý stroj (reset + náběh ROM v jádře), 0 pokud se
+    // obsah chce stroj po teplém resetu (RAM zůstává, náběh ROM v jádře), 0 pokud se
     // o start postará load_content sám nebo jde o data pro běžící program.
     // Smí být NULL (pak se reset dělá vždy).
     int  (*check_content)(const uint8_t *data, size_t len, int *fresh,
