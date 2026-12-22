@@ -6,7 +6,9 @@ Procesory, paměti, cartridge, zvukové čipy, obrazové procesory, periferie,
 obrazová pipeline a menu jsou sdílené "součástky";
 každý stroj definuje jejich propojení. Firmware běží na RP2040 s VGA
 nebo na Raspberry Pi s HDMI či RGB222 VGA
-(viz [raspiM8](ports/raspi/README.md)).
+(viz [raspiM8](ports/raspi/README.md)). Ondra a SORD M5 běží také jako
+libretro jádra v RetroArchu, třeba na Odroidu GO Super
+(viz [libretro](ports/libretro/README.md)).
 
 Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,

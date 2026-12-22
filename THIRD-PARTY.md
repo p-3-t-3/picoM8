@@ -11,6 +11,7 @@ Každá položka je permisivní licence, která vyžaduje, aby se s programem
 | Pico-PIO-USB (sekigon-gonnoc) | `patches/pio_usb/`, `lib_deps` | MIT |
 | TinyUSB (Ha Thach) | `src/platform/tinyusb_*`, framework | MIT |
 | C-BIOS | `src/machines/msx1/rom_cbios_msx1.c` | BSD 2-clause |
+| libretro API (The RetroArch team) | `ports/libretro/libretro.h` (znění licence v hlavičce) | MIT |
 | Raspberry Pi Pico SDK | jen při překladu (framework) | BSD 3-clause |
 | arduino-pico (Earle F. Philhower III) | jen při překladu (framework) | LGPL-2.1 |
 
