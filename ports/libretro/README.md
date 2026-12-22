@@ -69,7 +69,9 @@ zopakuj, systém spouští tu verzi, která ho zapsala.
 - **EPROM:** vestavěná je ViLi v27. Další patří do `<system>/ondra/roms`
   (ROCKNIX: `/storage/roms/bios/ondra/roms`) jako `jméno_a.rom` a
   `jméno_b.rom`, 2/4/8 kB; chybějící patici doplní ViLi. Změna volby
-  „EPROM“ stroj restartuje.
+  „EPROM“ stroj restartuje. Některé hry počítají s konkrétní verzí:
+  Indiana Jones a chrám zkázy (`IJChZ`) běží s ViLi v25, s v27 jen píská.
+  Volbu jde v RetroArchu uložit pro jednu hru (Game Options).
 - **Klávesy:** číslice = NUMBERS + horní řada (1 = Q … 5 = T … 0 = P).
 - Kazety `.tap` jádro zatím neumí.
 
