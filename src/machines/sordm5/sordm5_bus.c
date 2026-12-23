@@ -173,6 +173,9 @@ void sordm5_bus_init(void) {
 
 tms9918_t *sordm5_vdp(void) { return vdp; }
 
+// Pro uložené pozice (libretro): stav CTC je jinak schovaný tady.
+z80ctc_t *sordm5_ctc(void) { return &ctc; }
+
 uint32_t sordm5_take_irq_count(void) {
     uint32_t n = irq_count;
     irq_count = 0;

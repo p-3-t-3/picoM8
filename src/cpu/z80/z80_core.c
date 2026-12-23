@@ -823,9 +823,26 @@ __attribute__((noinline)) void decode_instruction(int opcode) {
 // =====================================================================
 // Veřejné API (reset, init and state access are rare: they stay in flash)
 // =====================================================================
+// Reset nastaví celý procesor do pevného stavu.
+//
+// Skutečný Z80 po resetu zaručuje jen PC = 0, I = 0, R = 0, IFF1/IFF2 = 0
+// a IM 0; ostatní registry nechává, jak byly. Emulátor ale resetem
+// nahrazuje i zapnutí stroje (studený reset v menu, nahrání BIN), a ten
+// musí dát pokaždé stejný stroj. Dřív se tu nulovaly jen A, F a R:
+// IX, IY, BC, DE, HL, alternativní sada i registr I přežívaly z běhu
+// předchozího programu, takže stroj po resetu nebyl stejný jako po
+// zapnutí (globály začínají na nule).
+//
+// SP zůstává 0xDFF0 jako dosud — tutéž hodnotu má i počáteční
+// inicializace globálu, takže zapnutí a reset se shodují.
 static void reset_impl(void) {
-    sp = 0xdff0; pc = 0x0000; a = 0x00; r = 0x00;
+    pc = 0x0000; sp = 0xdff0;
+    a = b = c = d = e = h = l = 0;
+    a_prime = b_prime = c_prime = d_prime = e_prime = h_prime = l_prime = 0;
+    ix = 0; iy = 0;
+    i = 0; r = 0;
     set_flags_register(0);
+    set_flags_prime(0);
     imode = 0; iff1 = 0; iff2 = 0;
     halted = 0; do_delayed_di = 0; do_delayed_ei = 0;
     cycle_counter = 0;

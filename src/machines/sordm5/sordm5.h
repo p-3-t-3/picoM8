@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include "../../core/machine.h"
 #include "../../devices/tms9918.h"
+#include "../../devices/z80ctc.h"
 
 #define SORDM5_CPU_HZ       3579545u
 // Evropský (PAL) M5 má TMS9929A a snímkovou frekvenci 50 Hz, stejně jako
@@ -59,6 +60,7 @@ int  sordm5_fps(void);
 void sordm5_fps_toggle(void);
 const char *sordm5_fps_name(void);
 tms9918_t *sordm5_vdp(void);
+z80ctc_t  *sordm5_ctc(void);            // stav CTC pro uložené pozice
 uint32_t sordm5_take_irq_count(void);   // přerušení od minulého dotazu
 
 

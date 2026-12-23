@@ -25,6 +25,13 @@ typedef enum {
 
 #define ROW_BIT(row, bit) (uint8_t)(((row) << 4) | (bit))
 
+// Tlačítka joysticku nemají vlastní vstup: port 37h nese jen směry obou
+// joysticků a tlačítka jsou zapojená paralelně ke klávesám 1 a 2
+// (ověřeno hrou, která střílí na „1“; „2“ je zatím předpoklad).
+// Proto je MAME ani neemuluje — z pohledu stroje jsou to klávesy.
+#define K_JOY_TRIG1 K_1
+#define K_JOY_TRIG2 K_2
+
 static const uint8_t key_map[K_COUNT] = {
     [K_CTRL] = ROW_BIT(0, 0), [K_FUNC] = ROW_BIT(0, 1),
     [K_LSHIFT] = ROW_BIT(0, 2), [K_RSHIFT] = ROW_BIT(0, 3),
@@ -143,6 +150,10 @@ static void press_usage(int shift, uint8_t usage) {
         return;
     }
     if (usage >= 0x59u && usage <= 0x61u) {         // numerická 1-9
+        // 2/4/6/8 a 5 jsou joystick (viz joystick_from_report), ne číslice:
+        // jinak by každý pohyb joystickem psal do hry i číslo.
+        if (usage == 0x5au || usage == 0x5cu || usage == 0x5du ||
+            usage == 0x5eu || usage == 0x60u) return;
         press_ascii((char)('1' + (usage - 0x59u)));
         return;
     }
@@ -170,7 +181,7 @@ static void press_usage(int shift, uint8_t usage) {
     case 0x55: press_ascii('*'); break;
     case 0x56: press_ascii('-'); break;
     case 0x57: press_ascii('+'); break;
-    case 0x62: press_ascii('0'); break;
+    case 0x62: press(K_JOY_TRIG2); break;          // numerická 0 = tlačítko 2
     case 0x63: press_ascii('.'); break;
     case 0x67: press_ascii('='); break;
 
@@ -184,22 +195,37 @@ static void press_usage(int shift, uint8_t usage) {
 }
 
 // Joystick 1 na numerické klávesnici: 8 nahoru, 2 dolů, 4 vlevo, 6 vpravo,
-// 5 nebo levý Alt je tlačítko. Klid je 0x00 (Super Cobra to potřebuje).
+// 5 nebo levý Alt je tlačítko 1 = klávesa 1 (numerická 0 je tlačítko 2
+// = klávesa 2, řeší ji press_usage). Vrací bity platformy (joystick.h), stejné jako fyzický
+// joystick na HATu, takže se oba zdroje dají sloučit.
 static uint8_t joystick_from_report(uint8_t modifiers,
                                     const uint8_t keycodes[6]) {
     uint8_t value = 0;
     for (unsigned i = 0; i < 6; ++i) {
         switch (keycodes[i]) {
-        case 0x60: value |= 0x01u; break;   // KP 8 = nahoru
-        case 0x5a: value |= 0x02u; break;   // KP 2 = dolů
-        case 0x5c: value |= 0x04u; break;   // KP 4 = vlevo
-        case 0x5e: value |= 0x08u; break;   // KP 6 = vpravo
-        case 0x5d: value |= 0x10u; break;   // KP 5 = tlačítko
+        case 0x60: value |= JOYSTICK_UP;    break;  // KP 8
+        case 0x5a: value |= JOYSTICK_DOWN;  break;  // KP 2
+        case 0x5c: value |= JOYSTICK_LEFT;  break;  // KP 4
+        case 0x5e: value |= JOYSTICK_RIGHT; break;  // KP 6
+        case 0x5d: value |= JOYSTICK_FIRE;  break;  // KP 5 = tlačítko 1
         default: break;
         }
     }
-    if (modifiers & HID_MOD_LALT) value |= 0x10u;
+    if (modifiers & HID_MOD_LALT) value |= JOYSTICK_FIRE;
     return value;
+}
+
+// Port 37h (MAME m5.cpp „JOY“): bity 0–3 joystick 1, bity 4–7 joystick 2,
+// v obou nibblech pořadí vpravo, nahoru, vlevo, dolů. Tlačítka v portu
+// nejsou — dřív se „fire“ posílalo na bit 4, což je ve skutečnosti
+// „vpravo“ druhého joysticku. Klid je 0x00 (Super Cobra to potřebuje).
+static uint8_t m5_port37(uint8_t platform) {
+    uint8_t v = 0;
+    if (platform & JOYSTICK_RIGHT) v |= 0x01u;
+    if (platform & JOYSTICK_UP)    v |= 0x02u;
+    if (platform & JOYSTICK_LEFT)  v |= 0x04u;
+    if (platform & JOYSTICK_DOWN)  v |= 0x08u;
+    return v;
 }
 
 void sordm5_keyboard_reset(void) {
@@ -220,7 +246,9 @@ void sordm5_keyboard_update(void) {
     for (unsigned i = 0; i < sizeof keycodes; ++i)
         if (keycodes[i]) press_usage(shift, keycodes[i]);
 
-    joystick = joystick_from_report(modifiers, keycodes) | joystick_read();
+    uint8_t joy = joystick_from_report(modifiers, keycodes) | joystick_read();
+    joystick = m5_port37(joy);
+    if (joy & JOYSTICK_FIRE) press(K_JOY_TRIG1);
 }
 
 uint8_t sordm5_keyboard_row(int row) {

@@ -24,6 +24,15 @@ static uint8_t psg_read(uint8_t reg) {
     return io_read(0xa2);
 }
 
+// M5 port 37h carries directions only: bits 0-3 are joystick 1 right, up,
+// left, down (webulator, MAME). Its trigger is wired across key "1".
+static uint8_t m5_port(uint8_t state) {
+    return (uint8_t)(((state & JOYSTICK_RIGHT) ? 0x01 : 0) |
+                     ((state & JOYSTICK_UP)    ? 0x02 : 0) |
+                     ((state & JOYSTICK_LEFT)  ? 0x04 : 0) |
+                     ((state & JOYSTICK_DOWN)  ? 0x08 : 0));
+}
+
 int main(void) {
     usb_keyboard_input_init();
     ay8910_init(AY8910_MSX_CLOCK_HZ, 44100);
@@ -35,7 +44,8 @@ int main(void) {
     for (unsigned state = 0; state < 32; ++state) {
         physical_state = (uint8_t)state;
         sordm5_keyboard_update();
-        assert(sordm5_joystick() == state); // M5 is active high.
+        assert(sordm5_joystick() == m5_port((uint8_t)state)); // M5 is active high.
+        assert(sordm5_keyboard_row(1) == ((state & JOYSTICK_FIRE) ? 0x01 : 0x00));
         psg_write(15, 0x8f); // Port 1, common low, triggers released.
         assert(psg_read(14) == (uint8_t)~state); // MSX is active low.
         psg_write(15, 0xcf); // Port 2 is disconnected.
@@ -52,7 +62,8 @@ int main(void) {
     usb_keyboard_input_set_report(HID_MOD_LALT, keys);
     physical_state = JOYSTICK_RIGHT;
     sordm5_keyboard_update();
-    assert(sordm5_joystick() == (JOYSTICK_UP | JOYSTICK_RIGHT | JOYSTICK_FIRE));
+    assert(sordm5_joystick() == m5_port(JOYSTICK_UP | JOYSTICK_RIGHT));
+    assert(sordm5_keyboard_row(1) == 0x01); // Left Alt = trigger 1; keypad 8 types no digit.
     usb_keyboard_input_clear_report();
     physical_state = 0;
     sordm5_keyboard_update();

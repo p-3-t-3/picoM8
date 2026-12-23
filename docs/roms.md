@@ -8,6 +8,7 @@ soubor je záznam, odkud jsou a na základě čeho se šíří.
 |---|---|---|---|
 | MSX1 | `src/machines/msx1/rom_cbios_msx1.c` | C-BIOS 0.29a, PAL | BSD 2-clause, viz `THIRD-PARTY.md` |
 | Ondra SPO-186 | `src/machines/ondra/rom_tesla_v5_{a,b}.c` | monitor Tesla V5 | níž |
+| Ondra SPO-186 (jen libretro) | `ports/libretro/roms/rom_vili_v27_{a,b}.c` | ViLi v27 | shodná s `roms/` webulátoru Ondry |
 | PMD 85-1 | `src/machines/pmd85/rom_monit1.c` | monitor `monit1.rom` | svolení, níž |
 | Maťo | `src/machines/pmd85/rom_mato.c` | monitor, BASIC-G V2.1 and DEMO (16 kB) | provenance below |
 | SORD M5 | `src/machines/sordm5/rom_sord_monitor.c` | monitor M5 | níž |

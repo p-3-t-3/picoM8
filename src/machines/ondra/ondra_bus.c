@@ -252,6 +252,11 @@ void ondra_set_key_matrix(const uint8_t rows[10]) {
 void ondra_set_tape_input(uint8_t level) { tape_in = level ? 1u : 0u; }
 
 void ondra_map_ram(void) {
+    // Stejný stav, jako by program poslal OUT do portu 03 s A1=1, A2=0.
+    // port03 se musí měnit s ním: snapshot ukládá jen port03 a při
+    // obnově z něj mp1/io dopočítá — bez toho by se po nahrání BIN a
+    // uložení pozice vrátila přes RAM zpátky ROM.
+    port03 = (uint8_t)((port03 | 0x02u) & (uint8_t)~0x04u);
     mp1_enabled = 1;
     io_enabled = 0;
 }

@@ -6,7 +6,9 @@ Procesory, paměti, cartridge, zvukové čipy, obrazové procesory, periferie,
 obrazová pipeline a menu jsou sdílené "součástky";
 každý stroj definuje jejich propojení. Firmware běží na RP2040 s VGA
 nebo na Raspberry Pi s HDMI či RGB222 VGA
-(viz [raspiM8](ports/raspi/README.md)).
+(viz [raspiM8](ports/raspi/README.md)). Ondra a SORD M5 běží také jako
+libretro jádra v RetroArchu, třeba na Odroidu GO Super
+(viz [libretro](ports/libretro/README.md)).
 
 Všechny stroje jsou v jedné binárce. Po zapnutí se zobrazí úvodní
 animace picoM8, pak menu nabídne dostupné počítače (Ondra SPO 186,
@@ -232,7 +234,8 @@ soubory patří do `/ondra/bins`; TAP kazety patří do `/ondra/tapes`. Po výb�
 Ondry firmware ukáže výběr EPROM a po deseti sekundách bez klávesy pokračuje
 s výchozí volbou.
 
-Ondra BIN files with a start block initialize a fresh machine and run the
+Ondra BIN files with a start block warm-reset the machine (RAM is kept, like
+the RESET button before loading from tape) and run the
 selected monitor for 50 emulated frames before applying the BIN and jumping
 to its start address. This initializes video, stack and system variables when
 switching between games. Data-only BIN files keep the current CPU, tape and
