@@ -33,8 +33,9 @@ void    ay8910_write_addr(uint8_t value);
 void    ay8910_write_data(uint8_t value);
 uint8_t ay8910_read_data(void);
 
-// Core 0: wire port A's external input. The reader receives the port B
-// output latch for machines that use it to select the input device.
+// Core 0: wire port A's external input. The reader receives port B's pins
+// for machines that use them to select the input device: the output latch
+// when R7 bit 7 makes B an output, 0xFF (floating) while it is an input.
 // Wiring survives reset; NULL disconnects it. R7 bit 6 selects A's direction.
 typedef uint8_t (*ay8910_port_a_reader_t)(uint8_t port_b);
 void ay8910_set_port_a_reader(ay8910_port_a_reader_t reader);
