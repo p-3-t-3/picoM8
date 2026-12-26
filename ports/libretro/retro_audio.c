@@ -98,10 +98,13 @@ static const uint16_t ondra_freqs[8] =
 // ---------------------------------------------------------------------
 // Syntéza PSG (shodná s firmwarem)
 // ---------------------------------------------------------------------
+// Input clock of the chip; machines with another crystal set it at boot.
+static uint32_t psg_clock_hz = SN76489_CLOCK_HZ;
+
 static inline uint64_t tone_step_q32_from_period(uint16_t period) {
     if (!period) period = 0x0400u;
     // Výstupní frekvence tónu je clock / (32 * period).
-    uint64_t numerator = ((uint64_t)SN76489_CLOCK_HZ << 32);
+    uint64_t numerator = ((uint64_t)psg_clock_hz << 32);
     uint64_t denominator = (uint64_t)32u * period * SN76489_SAMPLE_HZ;
     return numerator / denominator;
 }
@@ -116,7 +119,7 @@ static inline uint64_t noise_step_from_ctrl(uint8_t ctrl) {
     if (rate == 3u) return tone_step_q32_from_period(psg.tone_period[2]);
     // Pevné šumové frekvence: clock/512, /1024, /2048.
     uint32_t divider = 512u << rate;
-    uint64_t numerator = ((uint64_t)SN76489_CLOCK_HZ << 32);
+    uint64_t numerator = ((uint64_t)psg_clock_hz << 32);
     uint64_t denominator = (uint64_t)divider * SN76489_SAMPLE_HZ;
     return numerator / denominator;
 }
@@ -152,19 +155,39 @@ static inline void clock_noise_lfsr(void) {
     psg.noise_out = (uint8_t)(psg.lfsr & 1u);
 }
 
+// One tone channel's contribution to a sample. step == 0 means the tone is
+// above Nyquist (period <= 8 at 4 MHz): the real output is then ultrasonic
+// and the analog path averages it to the "high" level, which is what
+// volume-register sample playback (period 0/1 tricks) relies on. Otherwise
+// the square wave is box-filtered over the sample: step < 1/2 cycle, so at
+// most one edge falls inside it, and the sample is the time-weighted mean
+// of both levels. This removes most aliasing of the high notes.
+static inline int32_t tone_sample(int ch, int32_t amp) {
+    uint32_t step = psg.tone_step[ch];
+    if (!step) return amp;
+    uint32_t old_phase = psg.tone_phase[ch];
+    uint32_t phase = old_phase + step;
+    psg.tone_phase[ch] = phase;
+    bool high = (phase & 0x80000000u) != 0;
+    if (((old_phase ^ phase) & 0x80000000u) == 0u) return high ? amp : -amp;
+    // Edge inside the sample: fraction after it = (phase past the edge) /
+    // step, both scaled to 16 bits so the product fits 32-bit division.
+    uint32_t after = (phase & 0x7FFFFFFFu) >> 16;
+    uint32_t span = step >> 16;
+    if (!span) span = 1u;
+    if (after > span) after = span;
+    int32_t v = (int32_t)((after * 2u * (uint32_t)amp) / span) - amp;
+    return high ? v : -v;
+}
+
 // Jeden výstupní vzorek: PSG + vestavěný zvuk stroje. Odpovídá tělu
 // audio_timer_cb() ve firmwaru, jen místo PWM jde vzorek do bufferu.
 static void emit_sample(int16_t machine_mix) {
     refresh_steps();
 
     int32_t mix = 0;
-    for (int ch = 0; ch < 3; ++ch) {
-        if (!psg.tone_step[ch]) continue;
-        psg.tone_phase[ch] += psg.tone_step[ch];
-        bool high = (psg.tone_phase[ch] & 0x80000000u) != 0;
-        int32_t amp = volume_table[psg.volume[ch] & 15u];
-        mix += high ? amp : -amp;
-    }
+    for (int ch = 0; ch < 3; ++ch)
+        mix += tone_sample(ch, volume_table[psg.volume[ch] & 15u]);
 
     int32_t noise_amp = volume_table[psg.volume[3] & 15u];
     mix += psg.noise_out ? noise_amp : -noise_amp;
@@ -207,15 +230,30 @@ void retro_audio_take(const int16_t **data, size_t *frames) {
     out_frames = 0;
 }
 
-void retro_audio_discard(void) { out_frames = 0; }
+// CPU T-states of the current frame already turned into samples, and the
+// leftover fraction of a sample (in T-states x SN76489_SAMPLE_HZ).
+static uint32_t psg_sync_pos;
+static uint64_t psg_sync_accum;
 
-void retro_audio_psg_frame(double fps) {
-    static double carry;
-    if (fps <= 0.0) return;
-    carry += (double)SN76489_SAMPLE_HZ / fps;
-    unsigned n = (unsigned)carry;
-    carry -= n;
-    while (n--) emit_sample(0);
+void retro_audio_discard(void) {
+    out_frames = 0;
+    psg_sync_pos = 0;
+}
+
+void retro_audio_psg_sync(uint32_t frame_tstates, uint32_t cpu_hz) {
+    if (!cpu_hz || frame_tstates <= psg_sync_pos) return;
+    psg_sync_accum += (uint64_t)(frame_tstates - psg_sync_pos) *
+                      SN76489_SAMPLE_HZ;
+    psg_sync_pos = frame_tstates;
+    while (psg_sync_accum >= cpu_hz) {
+        psg_sync_accum -= cpu_hz;
+        emit_sample(0);
+    }
+}
+
+void retro_audio_psg_frame_end(uint32_t frame_tstates, uint32_t cpu_hz) {
+    retro_audio_psg_sync(frame_tstates, cpu_hz);
+    psg_sync_pos = 0;
 }
 
 // ---------------------------------------------------------------------
@@ -270,6 +308,9 @@ void sn76489_write(uint8_t value) {
         if ((reg & 1u) == 0u) {
             if (reg == 6u) {
                 psg.noise_ctrl = value & 7u;
+                // The chip clears its LFSR on every noise-register write, even
+                // one repeating the current mode; force refresh_steps() to do it.
+                psg.cached_noise_ctrl = 0xFFu;
             } else {
                 int ch = reg >> 1;
                 uint16_t old = psg.tone_period[ch];
@@ -290,7 +331,19 @@ void sn76489_write(uint8_t value) {
             (uint16_t)((old & 0x000Fu) | ((uint16_t)(value & 0x3Fu) << 4));
     } else if (reg & 1u) {
         psg.volume[reg >> 1] = value & 0x0Fu;
+    } else {
+        // Data byte while the noise register is latched: like the volume
+        // registers it takes the low bits, and restarts the LFSR (MAME).
+        psg.noise_ctrl = value & 7u;
+        psg.cached_noise_ctrl = 0xFFu;
     }
+}
+
+void sn76489_set_clock(uint32_t clock_hz) {
+    psg_clock_hz = clock_hz ? clock_hz : SN76489_CLOCK_HZ;
+    // Recompute every step from the new clock on the next sample.
+    for (int i = 0; i < 3; ++i) psg.cached_period[i] = 0xFFFFu;
+    psg.cached_noise_ctrl = 0xFFu;
 }
 
 void sn76489_set_master_volume(uint8_t volume) { psg.master_volume = volume; }

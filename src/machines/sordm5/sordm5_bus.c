@@ -9,11 +9,28 @@
 
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
 #include "../../devices/sn76489.h"
-#define SORDM5_AUDIO_RESET() sn76489_reset()
+#define SORDM5_AUDIO_RESET() \
+    do { sn76489_reset(); sn76489_set_clock(SORDM5_PSG_HZ); } while (0)
+#if defined(SORDM5_TIMED_AUDIO) && SORDM5_TIMED_AUDIO
+// libretro renders PSG samples in step with the CPU: tell it how far the
+// frame has got before the write. The RP2040/Pi audio runs in real time
+// and needs none of this, so the hot loop there stays untouched.
+#include "retro_audio.h"
+static int frame_tstates;
+#define SORDM5_AUDIO_WRITE(value) do { \
+        retro_audio_psg_sync((uint32_t)frame_tstates, SORDM5_CPU_HZ); \
+        sn76489_write(value); \
+    } while (0)
+#define SORDM5_AUDIO_MARK(cycles) (frame_tstates = (cycles))
+#else
 #define SORDM5_AUDIO_WRITE(value) sn76489_write(value)
+#endif
 #else
 #define SORDM5_AUDIO_RESET() ((void)0)
 #define SORDM5_AUDIO_WRITE(value) ((void)(value))
+#endif
+#ifndef SORDM5_AUDIO_MARK
+#define SORDM5_AUDIO_MARK(cycles) ((void)0)
 #endif
 
 #define ROM_PAGE_SIZE 0x0800u
@@ -212,6 +229,7 @@ int PICOM8_HOT_FUNC(sordm5_run_frame)(void) {
             reti = mem_read(pc) == 0xedu &&
                    mem_read((uint16_t)(pc + 1)) == 0x4du;
         }
+        SORDM5_AUDIO_MARK(cycles);
         int taken = cpu_step();
         if (reti) ctc_return_from_interrupt(&ctc);
         cycles += taken;

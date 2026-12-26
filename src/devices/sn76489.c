@@ -170,11 +170,11 @@ static inline bool channel_audible(int ch) {
     return psg.master_volume && ((psg.volume[ch] & 15u) != 15u);
 }
 
+// An ultrasonic tone (step 0) still outputs a level that follows its
+// volume register, so every channel with volume < 15 counts.
 static inline bool audio_audible(void) {
-    return (channel_audible(0) && psg.tone_step[0]) ||
-           (channel_audible(1) && psg.tone_step[1]) ||
-           (channel_audible(2) && psg.tone_step[2]) ||
-           channel_audible(3);
+    return channel_audible(0) || channel_audible(1) ||
+           channel_audible(2) || channel_audible(3);
 }
 
 static inline int16_t ondra_mix_from_accum(int32_t accum) {
@@ -345,6 +345,31 @@ static inline void clock_noise_lfsr(void) {
     psg.noise_out = (uint8_t)(psg.lfsr & 1u);
 }
 
+// One tone channel's contribution to a sample. step == 0 means the tone is
+// above Nyquist (period <= 8 at 4 MHz): the real output is then ultrasonic
+// and the analog path averages it to the "high" level, which is what
+// volume-register sample playback (period 0/1 tricks) relies on. Otherwise
+// the square wave is box-filtered over the sample: step < 1/2 cycle, so at
+// most one edge falls inside it, and the sample is the time-weighted mean
+// of both levels. This removes most aliasing of the high notes.
+static inline int32_t tone_sample(int ch, int32_t amp) {
+    uint32_t step = psg.tone_step[ch];
+    if (!step) return amp;
+    uint32_t old_phase = psg.tone_phase[ch];
+    uint32_t phase = old_phase + step;
+    psg.tone_phase[ch] = phase;
+    bool high = (phase & 0x80000000u) != 0;
+    if (((old_phase ^ phase) & 0x80000000u) == 0u) return high ? amp : -amp;
+    // Edge inside the sample: fraction after it = (phase past the edge) /
+    // step, both scaled to 16 bits so the product fits 32-bit division.
+    uint32_t after = (phase & 0x7FFFFFFFu) >> 16;
+    uint32_t span = step >> 16;
+    if (!span) span = 1u;
+    if (after > span) after = span;
+    int32_t v = (int32_t)((after * 2u * (uint32_t)amp) / span) - amp;
+    return high ? v : -v;
+}
+
 static bool audio_timer_cb(repeating_timer_t *rt) {
     (void)rt;
     psg_lock_enter();
@@ -366,15 +391,8 @@ static bool audio_timer_cb(repeating_timer_t *rt) {
     }
 
     int32_t mix = 0;
-    for (int ch = 0; ch < 3; ++ch) {
-        if (!psg.tone_step[ch]) continue;
-        uint32_t old_phase = psg.tone_phase[ch];
-        psg.tone_phase[ch] += psg.tone_step[ch];
-        bool high = (psg.tone_phase[ch] & 0x80000000u) != 0;
-        (void)old_phase;
-        int32_t amp = volume_table[psg.volume[ch] & 15u];
-        mix += high ? amp : -amp;
-    }
+    for (int ch = 0; ch < 3; ++ch)
+        mix += tone_sample(ch, volume_table[psg.volume[ch] & 15u]);
 
     int32_t noise_amp = volume_table[psg.volume[3] & 15u];
     mix += psg.noise_out ? noise_amp : -noise_amp;
@@ -461,6 +479,9 @@ void sn76489_write(uint8_t value) {
         if ((reg & 1u) == 0u) {
             if (reg == 6u) {
                 psg.noise_ctrl = value & 7u;
+                // The chip clears its LFSR on every noise-register write, even
+                // one repeating the current mode; force refresh_steps() to do it.
+                psg.cached_noise_ctrl = 0xFFu;
             } else {
                 int ch = reg >> 1;
                 uint16_t old = psg.tone_period[ch];
@@ -480,6 +501,11 @@ void sn76489_write(uint8_t value) {
         psg.tone_period[ch] = (uint16_t)((old & 0x000Fu) | ((uint16_t)(value & 0x3Fu) << 4));
     } else if (reg & 1u) {
         psg.volume[reg >> 1] = value & 0x0Fu;
+    } else {
+        // Data byte while the noise register is latched: like the volume
+        // registers it takes the low bits, and restarts the LFSR (MAME).
+        psg.noise_ctrl = value & 7u;
+        psg.cached_noise_ctrl = 0xFFu;
     }
     psg_lock_exit();
 }

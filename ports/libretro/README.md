@@ -104,6 +104,20 @@ make MACHINE=sordm5 clean
 make MACHINE=sordm5 CROSS=aarch64-linux-gnu- dist
 ```
 
+Na Macu (Apple Silicon i Intel) s křížovým překladačem z Homebrew:
+
+```sh
+brew tap messense/macos-cross-toolchains
+brew trust --formula messense/macos-cross-toolchains/aarch64-unknown-linux-gnu
+brew install aarch64-unknown-linux-gnu
+make MACHINE=ondra clean
+make MACHINE=ondra CROSS=aarch64-unknown-linux-gnu- dist
+make MACHINE=sordm5 clean
+make MACHINE=sordm5 CROSS=aarch64-unknown-linux-gnu- dist
+```
+
+Prostý `make` na Macu udělá jádro pro macOS (ladění s `test/harness.c`).
+
 `dist` uloží do `dist/` soubory `.so` a `.info` s verzí ve jméně. Mezi
 překladem pro počítač a pro zařízení je potřeba `clean`, protože sdílejí
 adresář `obj/`.

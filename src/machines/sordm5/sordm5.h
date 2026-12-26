@@ -23,6 +23,8 @@
 #include "../../devices/z80ctc.h"
 
 #define SORDM5_CPU_HZ       3579545u
+// SN76489AN runs from the same 14.31818 MHz / 4 clock as the CPU.
+#define SORDM5_PSG_HZ       SORDM5_CPU_HZ
 // Evropský (PAL) M5 má TMS9929A a snímkovou frekvenci 50 Hz, stejně jako
 // Ondra a PMD 85. Japonský NTSC kus s TMS9918A jede na 60 Hz; BASIC měří
 // čas počítáním snímků, takže na PAL stroji jdou jeho hodiny o pětinu

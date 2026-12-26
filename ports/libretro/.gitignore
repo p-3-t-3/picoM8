@@ -1,3 +1,4 @@
 /obj/
 /dist/
 *.so
+/harness

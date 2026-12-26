@@ -9,7 +9,9 @@
 
 #if defined(PICOM8_ENABLE_AUDIO) && PICOM8_ENABLE_AUDIO
 #include "../../devices/sn76489.h"
-#define ONDRA_AUDIO_RESET() sn76489_reset()
+// Melodik uses the default 4 MHz crystal; undo another machine's clock.
+#define ONDRA_AUDIO_RESET() \
+    do { sn76489_reset(); sn76489_set_clock(0); } while (0)
 #define ONDRA_AUDIO_CASSETTE_RESET(level) sn76489_cassette_reset(level)
 #define ONDRA_AUDIO_ADVANCE(level, tstates) \
     sn76489_cassette_clock((level), (tstates))

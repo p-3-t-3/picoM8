@@ -132,7 +132,13 @@ static double sord_fps(void) {
     return (double)SORDM5_CPU_HZ / (double)target;
 }
 
-static void sord_end_frame(void) { retro_audio_psg_frame(sord_fps()); }
+// Exactly the frame length of sordm5_run_frame(), so the sample count per
+// frame matches sord_fps() even though the CPU overshoots by a few T-states.
+static void sord_end_frame(void) {
+    int hz = sordm5_fps();
+    uint32_t target = (uint32_t)(((int)SORDM5_CPU_HZ + hz / 2) / hz);
+    retro_audio_psg_frame_end(target, SORDM5_CPU_HZ);
+}
 
 // ---------------------------------------------------------------------
 // Volby jádra

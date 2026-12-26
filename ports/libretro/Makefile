@@ -27,6 +27,14 @@ ALL_CFLAGS  := $(CFLAGS) -std=gnu11 -fPIC -fvisibility=hidden \
                -Wall -Wextra -Wno-unused-parameter
 ALL_LDFLAGS := $(LDFLAGS) -shared -Wl,--version-script=link.T
 
+# macOS (ladění na Macu): ld od Applu nezná --version-script, exportuje se
+# stejná množina retro_* přes -exported_symbol.
+ifeq ($(CROSS),)
+ifeq ($(shell uname -s),Darwin)
+ALL_LDFLAGS := $(LDFLAGS) -dynamiclib -Wl,-exported_symbol,_retro_*
+endif
+endif
+
 ifneq ($(findstring aarch64,$(CROSS)),)
 ALL_CFLAGS  += -mcpu=cortex-a35
 endif
@@ -81,6 +89,8 @@ MACHINE_SRCS := \
     $(SRC)/devices/tms9918_video.c \
     $(SRC)/devices/z80ctc.c
 RETRO_SRCS   += retro_sordm5.c
+# PSG writes are placed at their T-state in the frame (retro_audio.h).
+DEFS         += -DSORDM5_TIMED_AUDIO=1
 else
 $(error Neznámý MACHINE=$(MACHINE), známé: ondra sordm5)
 endif
@@ -113,7 +123,7 @@ TEST_INCS := -Icompat -I. -I$(SRC)/core -I$(SRC)/platform -I$(SRC)/devices \
              -I$(SRC)/cpu -I$(SRC)/cpu/z80 -I$(SRC)/machines/sordm5
 test:
 	@mkdir -p obj/test
-	$(CC) -O1 $(TEST_INCS) -DPICOM8_RUN_HOT_FROM_RAM=0 test/z80_reset.c \
+	$(CC) -O1 $(TEST_INCS) -DPICOM8_RUN_HOT_FROM_RAM=0 -DPICOM8_Z80_RUN_FROM_RAM=0 test/z80_reset.c \
 		$(wildcard $(SRC)/cpu/z80/z80_*.c) -o obj/test/z80_reset
 	$(CC) -O1 $(TEST_INCS) test/sord_joy.c \
 		$(SRC)/machines/sordm5/sordm5_keyboard.c retro_keyboard.c -o obj/test/sord_joy
