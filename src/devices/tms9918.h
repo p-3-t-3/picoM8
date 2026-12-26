@@ -29,7 +29,11 @@ typedef enum {
     VDP_MODE_GRAPHICS_I,
     VDP_MODE_GRAPHICS_II,
     VDP_MODE_MULTICOLOR,
-    VDP_MODE_TEXT
+    VDP_MODE_TEXT,
+    // Undocumented combinations the real chip still displays:
+    VDP_MODE_TEXT_BITMAP,         // M1+M3: text, Graphics II addressing
+    VDP_MODE_MULTICOLOR_BITMAP,   // M2+M3: multicolor, Graphics II addressing
+    VDP_MODE_ILLEGAL              // M1+M2 (+M3): 40 columns of fg/bg stripes
 } vdp_mode_t;
 
 // Decoded Sprite Attribute Table entry.
@@ -47,7 +51,7 @@ typedef struct {
 typedef struct {
     uint8_t  vram[0x4000];
     uint8_t  regs[8];
-    uint8_t  status;
+    uint8_t  status;          // Core 0 only: bit 7 (F, VBlank)
     uint16_t address;
     uint8_t  control_latch;
     uint8_t  control_first;
@@ -57,6 +61,14 @@ typedef struct {
     vdp_sprite_t sprites[32];
     uint8_t  sprite_count;
     uint8_t  last_sprite_processed;
+
+    // Sprite status from the renderer, which runs on Core 1 on the board.
+    // Every value has one writer so nothing is lost between the cores: the
+    // renderer counts collision / fifth-sprite events, Core 0 acknowledges
+    // them on a status read. A flag is set while count != ack.
+    volatile uint8_t coll_count, coll_ack;
+    volatile uint8_t fifth_count, fifth_ack;
+    volatile uint8_t status_number;   // status bits 0-4 (renderer writes)
 } tms9918_t;
 
 // --- port interface ------------------------------------------------

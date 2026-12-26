@@ -1,7 +1,7 @@
 // =====================================================================
 // tms9918.c — TMS9918A, řádkový renderer (viz tms9918.h).
-// Derived from TMS9918.js. Graphics II uses simplified table-address
-// masking.
+// Derived from TMS9918.js. Graphics II table masks and the undocumented
+// mode combinations follow MAME's tms9928a.
 // =====================================================================
 
 #include "tms9918.h"
@@ -67,11 +67,16 @@ void vdp_reset(tms9918_t *v) {
     v->read_ahead = 0;
     v->sprite_count = 0;
     v->last_sprite_processed = 31;
+    v->coll_count = v->coll_ack = 0;
+    v->fifth_count = v->fifth_ack = 0;
+    v->status_number = 0;
 }
 
 void PICOM8_HOT_FUNC(vdp_write_control)(tms9918_t *v, uint8_t value) {
     if (v->control_latch == 0) {
+        // The first byte goes into the address low byte at once.
         v->control_first = value;
+        v->address = (uint16_t)((v->address & 0x3F00) | value);
         v->control_latch = 1;
         return;
     }
@@ -103,12 +108,24 @@ uint8_t PICOM8_HOT_FUNC(vdp_read_data)(tms9918_t *v) {
     return value;
 }
 
+// Reading clears F, 5S and C; bits 0-4 keep the sprite number.
 uint8_t PICOM8_HOT_FUNC(vdp_read_status)(tms9918_t *v) {
-    uint8_t value = v->status;
+    uint8_t coll = v->coll_count, fifth = v->fifth_count;
+    uint8_t value = (uint8_t)((v->status & 0x80) |
+                              (fifth != v->fifth_ack ? 0x40 : 0) |
+                              (coll != v->coll_ack ? 0x20 : 0) |
+                              (v->status_number & 0x1F));
+    v->coll_ack = coll;
+    v->fifth_ack = fifth;
     v->status = 0;
     v->control_latch = 0;
     return value;
 }
+
+static inline int fifth_latched(const tms9918_t *v)
+    { return v->fifth_count != v->fifth_ack; }
+static inline int coll_latched(const tms9918_t *v)
+    { return v->coll_count != v->coll_ack; }
 
 void PICOM8_HOT_FUNC(vdp_begin_vblank)(tms9918_t *v) { v->status |= 0x80; }
 int  PICOM8_HOT_FUNC(vdp_interrupt_enabled)(const tms9918_t *v) { return (v->regs[1] & 0x20) != 0; }
@@ -132,13 +149,21 @@ void vdp_write_block(tms9918_t *v, uint16_t address,
 // ---------------------------------------------------------------------
 // Adresy tabulek a barvy — #nameTableAddress a spol.
 // ---------------------------------------------------------------------
+// M1 = R1 bit 4, M2 = R1 bit 3, M3 = R0 bit 1.
 vdp_mode_t vdp_mode(const tms9918_t *v) {
-    if (v->regs[0] & 0x02) return VDP_MODE_GRAPHICS_II;
-    switch ((v->regs[1] >> 3) & 3) {
-        case 1:  return VDP_MODE_MULTICOLOR;
-        case 2:  return VDP_MODE_TEXT;
-        default: return VDP_MODE_GRAPHICS_I;
-    }
+    int m1 = (v->regs[1] & 0x10) != 0;
+    int m2 = (v->regs[1] & 0x08) != 0;
+    int m3 = (v->regs[0] & 0x02) != 0;
+    if (m1 && m2) return VDP_MODE_ILLEGAL;
+    if (m1) return m3 ? VDP_MODE_TEXT_BITMAP : VDP_MODE_TEXT;
+    if (m2) return m3 ? VDP_MODE_MULTICOLOR_BITMAP : VDP_MODE_MULTICOLOR;
+    return m3 ? VDP_MODE_GRAPHICS_II : VDP_MODE_GRAPHICS_I;
+}
+
+// M1 (the text modes) turns sprites off.
+static inline int mode_has_sprites(vdp_mode_t m) {
+    return m != VDP_MODE_TEXT && m != VDP_MODE_TEXT_BITMAP &&
+           m != VDP_MODE_ILLEGAL;
 }
 
 static inline uint16_t name_table(const tms9918_t *v)
@@ -147,14 +172,26 @@ static inline uint16_t sat_addr(const tms9918_t *v)
     { return (uint16_t)((v->regs[5] & 0x7F) << 7); }
 static inline uint16_t spt_addr(const tms9918_t *v)
     { return (uint16_t)((v->regs[6] & 0x07) << 11); }
-static inline uint16_t color_table(const tms9918_t *v, vdp_mode_t m) {
-    uint8_t mask = (m == VDP_MODE_GRAPHICS_II) ? 0x80 : 0xFF;
+// With M3 set (Graphics II and its variants) R3 bit 7 and R4 bit 2 pick
+// the table base; the remaining bits become address masks below.
+static inline int mode_m3(const tms9918_t *v) { return (v->regs[0] & 0x02) != 0; }
+static inline uint16_t color_table(const tms9918_t *v) {
+    uint8_t mask = mode_m3(v) ? 0x80 : 0xFF;
     return (uint16_t)((v->regs[3] & mask) << 6);
 }
-static inline uint16_t pattern_table(const tms9918_t *v, vdp_mode_t m) {
-    uint8_t mask = (m == VDP_MODE_GRAPHICS_II) ? 0x04 : 0x07;
+static inline uint16_t pattern_table(const tms9918_t *v) {
+    uint8_t mask = mode_m3(v) ? 0x04 : 0x07;
     return (uint16_t)((v->regs[4] & mask) << 11);
 }
+// Graphics II masks on the 10-bit character number (name + 256 per third).
+// R3 bits 6-0 mask the colour table, R4 bits 1-0 the thirds of the pattern
+// table. On the TMS99xx parts the colour mask also limits the pattern mask
+// (MAME, tms9928a update_table_masks), so R3 = 0x9F, R4 = 0x00 mirrors the
+// first third's tables into the other two.
+static inline uint16_t color_mask(const tms9918_t *v)
+    { return (uint16_t)(((v->regs[3] & 0x7F) << 3) | 7); }
+static inline uint16_t pattern_mask(const tms9918_t *v)
+    { return (uint16_t)(((v->regs[4] & 0x03) << 8) | (color_mask(v) & 0xFF)); }
 static inline uint8_t main_bg(const tms9918_t *v) { return v->regs[7] & 0x0F; }
 static inline uint8_t main_fg(const tms9918_t *v) {
     uint8_t c = v->regs[7] >> 4;
@@ -260,8 +297,8 @@ static void draw_sprite_row(const tms9918_t *v, const vdp_sprite_t *s,
 // ---------------------------------------------------------------------
 static void render_graphics1_line(const tms9918_t *v, int y, uint8_t *out) {
     uint16_t nb = name_table(v);
-    uint16_t pb = pattern_table(v, VDP_MODE_GRAPHICS_I);
-    uint16_t cb = color_table(v, VDP_MODE_GRAPHICS_I);
+    uint16_t pb = pattern_table(v);
+    uint16_t cb = color_table(v);
     int row = y >> 3, py = y & 7;
 
     for (int col = 0; col < 32; ++col) {
@@ -277,16 +314,16 @@ static void render_graphics1_line(const tms9918_t *v, int y, uint8_t *out) {
 
 static void render_graphics2_line(const tms9918_t *v, int y, uint8_t *out) {
     uint16_t nb = name_table(v);
-    uint16_t pb = pattern_table(v, VDP_MODE_GRAPHICS_II);
-    uint16_t cb = color_table(v, VDP_MODE_GRAPHICS_II);
+    uint16_t pb = pattern_table(v);
+    uint16_t cb = color_table(v);
+    uint16_t pmask = pattern_mask(v), cmask = color_mask(v);
     int row = y >> 3, py = y & 7;
-    int section = (row >> 3) * 0x800;
+    uint16_t third = (uint16_t)((y >> 6) << 8);
 
     for (int col = 0; col < 32; ++col) {
-        uint8_t chr = v->vram[(nb + row * 32 + col) & 0x3FFF];
-        int offs = section + chr * 8 + py;
-        uint8_t pat    = v->vram[(pb + offs) & 0x3FFF];
-        uint8_t colors = v->vram[(cb + offs) & 0x3FFF];
+        uint16_t chr = (uint16_t)(v->vram[(nb + row * 32 + col) & 0x3FFF] + third);
+        uint8_t pat    = v->vram[(pb + (chr & pmask) * 8 + py) & 0x3FFF];
+        uint8_t colors = v->vram[(cb + (chr & cmask) * 8 + py) & 0x3FFF];
         uint8_t fg = colors >> 4, bg = colors & 0x0F;
         for (int px = 0; px < 8; ++px)
             out[col * 8 + px] =
@@ -294,36 +331,53 @@ static void render_graphics2_line(const tms9918_t *v, int y, uint8_t *out) {
     }
 }
 
+// With M3 (TEXT_BITMAP) the characters are addressed like Graphics II:
+// 256 more per third of the screen, through the pattern mask.
 static void render_text_line(const tms9918_t *v, int y, uint8_t *out) {
     uint16_t nb = name_table(v);
-    uint16_t pb = pattern_table(v, VDP_MODE_TEXT);
+    uint16_t pb = pattern_table(v);
     uint8_t fg = main_fg(v), bg = main_bg(v);
     int row = y >> 3, py = y & 7;
+    int bitmap = mode_m3(v);
+    uint16_t pmask = bitmap ? pattern_mask(v) : 0xFF;
+    uint16_t third = bitmap ? (uint16_t)((y >> 6) << 8) : 0;
 
     // Columns 0..7 and 248..255 retain the background color.
     for (int col = 0; col < 40; ++col) {
-        uint8_t chr = v->vram[(nb + row * 40 + col) & 0x3FFF];
-        uint8_t pat = v->vram[(pb + chr * 8 + py) & 0x3FFF];
+        uint16_t chr = (uint16_t)(v->vram[(nb + row * 40 + col) & 0x3FFF] + third);
+        uint8_t pat = v->vram[(pb + (chr & pmask) * 8 + py) & 0x3FFF];
         for (int px = 0; px < 6; ++px)
             out[8 + col * 6 + px] =
                 resolve(v, (pat & (0x80 >> px)) ? fg : bg);
     }
 }
 
+// With M3 (MULTICOLOR_BITMAP) the blocks are addressed like Graphics II.
 static void render_multicolor_line(const tms9918_t *v, int y, uint8_t *out) {
     uint16_t nb = name_table(v);
-    uint16_t pb = pattern_table(v, VDP_MODE_MULTICOLOR);
+    uint16_t pb = pattern_table(v);
     int row = y >> 3, py = y & 7, half = py >> 2;
+    int bitmap = mode_m3(v);
+    uint16_t pmask = bitmap ? pattern_mask(v) : 0xFF;
+    uint16_t third = bitmap ? (uint16_t)((y >> 6) << 8) : 0;
 
     for (int col = 0; col < 32; ++col) {
-        uint8_t chr = v->vram[(nb + row * 32 + col) & 0x3FFF];
+        uint16_t chr = (uint16_t)(v->vram[(nb + row * 32 + col) & 0x3FFF] + third);
         uint8_t colors =
-            v->vram[(pb + chr * 8 + (row & 3) * 2 + half) & 0x3FFF];
+            v->vram[(pb + (chr & pmask) * 8 + (row & 3) * 2 + half) & 0x3FFF];
         uint8_t left  = resolve(v, colors >> 4);
         uint8_t right = resolve(v, colors & 0x0F);
         for (int px = 0; px < 4; ++px) out[col * 8 + px] = left;
         for (int px = 4; px < 8; ++px) out[col * 8 + px] = right;
     }
+}
+
+// M1+M2: no VRAM access, 40 columns of 4 pixels foreground, 2 background.
+static void render_illegal_line(const tms9918_t *v, uint8_t *out) {
+    uint8_t fg = main_fg(v), bg = main_bg(v);
+    for (int col = 0; col < 40; ++col)
+        for (int px = 0; px < 6; ++px)
+            out[8 + col * 6 + px] = px < 4 ? fg : bg;
 }
 
 // ---------------------------------------------------------------------
@@ -341,22 +395,24 @@ static void render_sprites_line(tms9918_t *v, int scanline, uint8_t *out) {
             continue;
 
         if (visible_count == 4) {
-            // pátý sprite: latch do statusu, dokud jej software nepřečte
-            if ((v->status & 0x40) == 0)
-                v->status = (uint8_t)((v->status & 0xA0) | 0x40
-                                      | (s->index & 0x1F));
+            // pátý sprite: latch do statusu, dokud jej software nepřečte.
+            // The number goes first, then the event that makes it visible.
+            if (!fifth_latched(v)) {
+                v->status_number = s->index & 0x1F;
+                v->fifth_count = (uint8_t)(v->fifth_count + 1);
+            }
             break;
         }
         visible[visible_count++] = s;
     }
 
     // koincidence — jen dokud není bit 5 zalatchovaný
-    if ((v->status & 0x20) == 0 && visible_count >= 2) {
+    if (!coll_latched(v) && visible_count >= 2) {
         uint8_t occupied[352];   // index = x + 32, rozsah -32..319
         memset(occupied, 0, sizeof occupied);
         for (int i = 0; i < visible_count; ++i) {
             if (sprite_row_collision(v, visible[i], scanline, occupied)) {
-                v->status |= 0x20;
+                v->coll_count = (uint8_t)(v->coll_count + 1);
                 break;
             }
         }
@@ -380,23 +436,25 @@ void vdp_render_line(tms9918_t *v, int y, uint8_t *out) {
 
     vdp_mode_t m = vdp_mode(v);
     switch (m) {
-        case VDP_MODE_GRAPHICS_II: render_graphics2_line(v, y, out); break;
-        case VDP_MODE_MULTICOLOR:  render_multicolor_line(v, y, out); break;
-        case VDP_MODE_TEXT:        render_text_line(v, y, out); break;
-        default:                   render_graphics1_line(v, y, out); break;
+        case VDP_MODE_GRAPHICS_II:        render_graphics2_line(v, y, out); break;
+        case VDP_MODE_MULTICOLOR:
+        case VDP_MODE_MULTICOLOR_BITMAP:  render_multicolor_line(v, y, out); break;
+        case VDP_MODE_TEXT:
+        case VDP_MODE_TEXT_BITMAP:        render_text_line(v, y, out); break;
+        case VDP_MODE_ILLEGAL:            render_illegal_line(v, out); break;
+        default:                          render_graphics1_line(v, y, out); break;
     }
 
-    if (m != VDP_MODE_TEXT) render_sprites_line(v, y, out);
+    if (mode_has_sprites(m)) render_sprites_line(v, y, out);
 }
 
 void vdp_end_frame(tms9918_t *v) {
     // bity 0-4 = poslední zpracovaný sprite; jen když 5S (bit 6) není
     // nastaven a jen pokud sprity vůbec běžely (display on, ne TEXT)
     if ((v->regs[1] & 0x40) == 0) return;
-    if (vdp_mode(v) == VDP_MODE_TEXT) return;
-    if ((v->status & 0x40) == 0)
-        v->status = (uint8_t)((v->status & 0xE0)
-                              | (v->last_sprite_processed & 0x1F));
+    if (!mode_has_sprites(vdp_mode(v))) return;
+    if (!fifth_latched(v))
+        v->status_number = v->last_sprite_processed & 0x1F;
 }
 
 void vdp_render_screen_line_rgb222(tms9918_t *v, int screen_y,

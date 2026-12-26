@@ -12,6 +12,7 @@ tools/host/beeper_timing_test
 tools/host/audio_batch_test
 tools/host/sn76489_test
 tools/host/ay8910_test
+tools/host/tms9918_test
 tools/host/i8080_core_test
 tools/host/emulation_profile_test
 tools/host/emulation_profile_navigation_test

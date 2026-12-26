@@ -10,7 +10,10 @@
 // Hry zapisují převážně v přerušení na začátku snímku, tedy dřív, než se
 // Core 1 dostane k odpovídajícím řádkům. Stavové bity spritů (kolize,
 // 5. sprite) renderer zapisuje rovnou do živé instance, takže na rozdíl
-// od snapshotové cesty nemají zpoždění snímku.
+// od snapshotové cesty nemají zpoždění snímku. It only touches its own
+// event counters and the sprite number; Core 0 alone owns the F bit and
+// acknowledges the counters on a status read, so neither core can undo
+// the other's update.
 //
 // Obraz VDP je 256x192 se standardním borderem 320x240; framebuffer má
 // 256 řádků, takže nahoře a dole zbude 8 řádků barvy borderu.

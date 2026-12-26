@@ -72,6 +72,13 @@ test-ay8910: ay8910_test
 	./ay8910_test
 .PHONY: test-ay8910
 
+tms9918_test: tms9918_test.c $(SRC)/devices/tms9918.c $(SRC)/devices/tms9918.h \
+              $(SRC)/devices/tms9918_hdmi_palette.h
+	$(CC) $(CFLAGS) -DRASPIM8=1 -DPICOM8_VGA_RGB_BITS=8 -o $@ tms9918_test.c
+test-tms9918: tms9918_test
+	./tms9918_test
+.PHONY: test-tms9918
+
 TAPE_OVERLAY_SRCS := tape_overlay_test.c $(SRC)/platform/tape_overlay.c $(SRC)/platform/fb_draw.c \
     $(SRC)/core/video.c $(SRC)/core/machine_ram.c \
     $(SRC)/machines/ondra/ondra_video.c $(SRC)/machines/pmd85/pmd85_video.c \
@@ -459,7 +466,7 @@ clean:
 	rm -f emulation_profile_test
 	rm -f i8080_core_test
 	rm -f beeper_timing_test
-	rm -f sn76489_test ay8910_test
+	rm -f sn76489_test ay8910_test tms9918_test
 	rm -f tape_overlay_test
 	rm -f sapi1_video_rgb222_test sapi1_video_rgb332_test
 	rm -f matrix_keyboard_test matrix_keyboard_test.o matrix_keyboard_test_input.o matrix_keyboard_test_main.o
